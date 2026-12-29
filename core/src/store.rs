@@ -7,6 +7,7 @@ use serde_json::json;
 
 use crate::db;
 use crate::error::CoreError;
+use crate::linear_import::LinearImportSummary;
 use crate::model::{
     AgentSession, Cycle, ItemLink, Lane, LinkKind, Module, NewProject, OutsideLink, PROJECT_COLORS, Pin, PinKind,
     Priority, Project, SwimlaneMove, TaskChange, TaskItem, TaskKind, TaskLabel, TaskStatus, normalize_agent,
@@ -1171,6 +1172,12 @@ impl ProjectStore {
 
     pub fn import_external(&self, project_id: String, content: String) -> Result<i64, CoreError> {
         crate::external_import::import_external(self, &project_id, &content)
+    }
+
+    /// Imports a Linear workspace CSV, each issue into its own project, in one transaction. Issues
+    /// imported before are left alone. With `dry_run` it only says what it would do.
+    pub fn import_linear(&self, content: String, dry_run: bool) -> Result<LinearImportSummary, CoreError> {
+        crate::linear_import::import(&mut self.connection(), &content, dry_run)
     }
 }
 

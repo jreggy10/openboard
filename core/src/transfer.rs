@@ -11,7 +11,7 @@ use crate::model::{
     required_text, suggested_key, validate_cycle_dates, validate_date,
 };
 
-const FORMAT: &str = "openboard";
+pub(crate) const FORMAT: &str = "openboard";
 /// Version 2 added lanes, version 3 project keys, task numbers, labels, and five priorities,
 /// version 4 task types, cycles, and modules, version 5 project themes, version 6 sidebar pins, version 7 task history, version 8 archived tasks,
 /// version 9 the agent that holds a task, version 10 commit metadata, version 11 history actor, version 12 work item links,
@@ -19,7 +19,7 @@ const FORMAT: &str = "openboard";
 /// Older files still import:
 /// tasks land in lanes by status and get keys and numbers on the way in, and projects get the
 /// default theme.
-const VERSION: u32 = 14;
+pub(crate) const VERSION: u32 = 14;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "lowercase")]
@@ -37,29 +37,29 @@ pub struct ImportSummary {
 }
 
 #[derive(Serialize, Deserialize)]
-struct ExportFile {
-    format: String,
-    version: u32,
-    exported_at: i64,
-    projects: Vec<Project>,
+pub(crate) struct ExportFile {
+    pub(crate) format: String,
+    pub(crate) version: u32,
+    pub(crate) exported_at: i64,
+    pub(crate) projects: Vec<Project>,
     #[serde(default)]
-    lanes: Vec<Lane>,
+    pub(crate) lanes: Vec<Lane>,
     #[serde(default)]
-    labels: Vec<TaskLabel>,
+    pub(crate) labels: Vec<TaskLabel>,
     #[serde(default)]
-    cycles: Vec<Cycle>,
+    pub(crate) cycles: Vec<Cycle>,
     #[serde(default)]
-    modules: Vec<Module>,
-    tasks: Vec<TaskItem>,
+    pub(crate) modules: Vec<Module>,
+    pub(crate) tasks: Vec<TaskItem>,
     #[serde(default)]
-    pins: Vec<Pin>,
+    pub(crate) pins: Vec<Pin>,
     #[serde(default)]
-    history: Vec<TaskChange>,
+    pub(crate) history: Vec<TaskChange>,
     #[serde(default)]
-    links: Vec<ItemLink>,
+    pub(crate) links: Vec<ItemLink>,
     /// Version 13: tasks' links to items outside OpenBoard, made by connectors.
     #[serde(default)]
-    outside_links: Vec<OutsideLink>,
+    pub(crate) outside_links: Vec<OutsideLink>,
 }
 
 pub(crate) fn export(connection: &Connection) -> Result<String, CoreError> {
@@ -158,11 +158,20 @@ fn record_replaced(connection: &Connection, file: &ExportFile) -> Result<(), Cor
 pub(crate) fn import(connection: &mut Connection, json: &str, mode: ImportMode) -> Result<ImportSummary, CoreError> {
     let file: ExportFile = serde_json::from_str(json)
         .map_err(|error| CoreError::import(format!("This is not an OpenBoard export file ({error}).")))?;
-    validate(&file)?;
+    load(connection, &file, mode)
+}
+
+/// Loads a file already read, in one transaction: all of it, or nothing.
+pub(crate) fn load(
+    connection: &mut Connection,
+    file: &ExportFile,
+    mode: ImportMode,
+) -> Result<ImportSummary, CoreError> {
+    validate(file)?;
 
     let transaction = db::write(connection)?;
     if mode == ImportMode::Replace {
-        record_replaced(&transaction, &file)?;
+        record_replaced(&transaction, file)?;
         transaction.execute_batch(
             "DELETE FROM outside_link; DELETE FROM item_link; DELETE FROM task_change; DELETE FROM pin; DELETE FROM task; DELETE FROM label; \
              DELETE FROM cycle; DELETE FROM module; DELETE FROM lane; DELETE FROM project;",

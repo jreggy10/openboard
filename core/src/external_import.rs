@@ -169,7 +169,7 @@ fn parse_csv_export(text: &str) -> Result<Vec<ImportedItem>, CoreError> {
     Ok(items)
 }
 
-fn map_status(raw: &str) -> TaskStatus {
+pub(crate) fn map_status(raw: &str) -> TaskStatus {
     match raw.trim().to_lowercase().as_str() {
         "done" | "closed" | "resolved" | "completed" | "canceled" | "cancelled" => TaskStatus::Done,
         "in progress" | "doing" | "in review" | "review" | "started" => TaskStatus::Doing,
@@ -178,7 +178,7 @@ fn map_status(raw: &str) -> TaskStatus {
     }
 }
 
-fn map_priority(raw: &str) -> Priority {
+pub(crate) fn map_priority(raw: &str) -> Priority {
     match raw.trim().to_lowercase().as_str() {
         "urgent" | "highest" | "blocker" | "critical" | "p0" => Priority::Urgent,
         "high" | "p1" => Priority::High,
@@ -198,7 +198,7 @@ fn map_kind(raw: &str) -> TaskKind {
 }
 
 /// RFC-4180 CSV parser supporting quoted fields, escaped quotes, and multiline values.
-fn parse_csv(input: &str) -> Vec<Vec<String>> {
+pub(crate) fn parse_csv(input: &str) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut field = String::new();

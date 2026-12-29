@@ -275,6 +275,7 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         "export_project_json" => to_json(store.export_project_json(a.get("project_id")?)),
         "import_json" => to_json(store.import_json(a.get("json")?, a.get::<ImportMode>("mode")?)),
         "import_external" => to_json(store.import_external(a.get("project_id")?, a.get("content")?)),
+        "import_linear" => to_json(store.import_linear(a.get("content")?, a.get("dry_run")?)),
         _ => return Err(format!("Unknown store method '{method}'.")),
     })
 }

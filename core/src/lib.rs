@@ -12,6 +12,7 @@ mod external_import;
 mod feed;
 pub mod ffi;
 mod git;
+mod linear_import;
 mod model;
 mod restore;
 mod search;
@@ -20,6 +21,7 @@ mod transfer;
 
 pub use error::CoreError;
 pub use git::{CommitDetails, GitCommit};
+pub use linear_import::{LinearImportProject, LinearImportSummary};
 pub use model::{
     AgentSession, Cycle, ItemLink, Lane, LinkKind, Module, NewProject, OutsideLink, Pin, PinKind, Priority, Project,
     TaskChange, TaskItem, TaskKind, TaskLabel, TaskStatus, ThemeMode,

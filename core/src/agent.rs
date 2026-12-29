@@ -345,7 +345,7 @@ fn batch_call(
         .get("tool")
         .and_then(Value::as_str)
         .ok_or_else(|| CoreError::invalid("Each line is {\"tool\": …, \"args\": {…}}."))?;
-    if ["delete_task", "export_data", "import_data", "import_file"].contains(&tool) {
+    if ["delete_task", "export_data", "import_data", "import_file", "import_linear"].contains(&tool) {
         return Err(CoreError::invalid(format!(
             "'{tool}' isn't batched: archive instead of deleting, and export or import on their own."
         )));
@@ -409,6 +409,7 @@ pub fn call(store: &Arc<ProjectStore>, tool: &str, args: &Value) -> Result<Value
         "link_task" => link_task(store, &args),
         "unlink_task" => unlink_task(store, &args),
         "import_file" => import_file(store, &args),
+        "import_linear" => import_linear(store, &args),
         "get_history" => get_history(store, &args),
         // Connector links are on the command only until connectors get permissions; agents see
         // them read-only in `get_task`.
@@ -1462,6 +1463,15 @@ fn import_file(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
     Ok(json!({ "project": project.key, "imported": imported }))
 }
 
+fn import_linear(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
+    let path = args.required("path")?;
+    let content =
+        std::fs::read_to_string(&path).map_err(|err| CoreError::invalid(format!("Could not read '{path}': {err}")))?;
+    let dry_run = args.0.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+    let summary = store.import_linear(content, dry_run)?;
+    serde_json::to_value(summary).map_err(|error| CoreError::Storage { message: error.to_string() })
+}
+
 fn delete_task(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
     let (context, task) = find_task(store, &args.required("id")?)?;
     let id = format!("{}-{}", context.project.key, task.number);
@@ -1615,7 +1625,8 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
         if let Some(name) = arg.strip_prefix("--") {
             let key = name.replace('-', "_");
             match key.as_str() {
-                "all" | "top" | "yes" | "archived" | "force" | "replace" | "follow" | "blocked" | "clear" => {
+                "all" | "top" | "yes" | "archived" | "force" | "replace" | "follow" | "blocked" | "clear"
+                | "dry_run" => {
                     options.insert(key, json!(true));
                 }
                 "no_due" => {
@@ -1691,6 +1702,11 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
             options.insert("project".into(), json!(positional[0]));
             options.insert("path".into(), json!(positional[1..].join(" ")));
             "import_file"
+        }
+        "import-linear" => {
+            need(1, "import-linear <FILE> [--dry-run]")?;
+            options.insert("path".into(), json!(positional.join(" ")));
+            "import_linear"
         }
         "tasks" => {
             need(1, "tasks <PROJECT> [--status S] [--label L] [--module M] [--agent A] [--session S] [--all]")?;
@@ -2539,6 +2555,14 @@ mod tests {
     #[test]
     fn command_lines_become_tool_calls() {
         assert_eq!(parse_command(&[]).unwrap(), Command::Help);
+        assert_eq!(
+            parse_command(&argv("import-linear|all issues.csv|--dry-run")).unwrap(),
+            Command::Tool("import_linear", json!({"path": "all issues.csv", "dry_run": true}))
+        );
+        assert_eq!(
+            parse_command(&argv("import-linear|issues.csv")).unwrap(),
+            Command::Tool("import_linear", json!({"path": "issues.csv"}))
+        );
         assert_eq!(
             parse_command(&argv("add|WEB|Fix the header|--label|Bug,Design|--priority|high|--top")).unwrap(),
             Command::Tool(
