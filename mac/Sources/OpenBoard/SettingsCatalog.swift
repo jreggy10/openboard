@@ -95,6 +95,9 @@ extension SettingEntry {
     static let appearance = SettingEntry(
         id: SettingKey.appearance, pane: .appearance, title: "Theme",
         keywords: "appearance mode dark light night system")
+    static let look = SettingEntry(
+        id: SettingKey.look, pane: .appearance, title: "Look",
+        keywords: "style preset flat neutral colors " + options(AppLook.self, \.title))
     static let accent = SettingEntry(
         id: SettingKey.accent, pane: .appearance, title: "Accent color",
         keywords: "colour tint highlight " + options(AccentChoice.self, \.title))
@@ -118,6 +121,9 @@ extension SettingEntry {
         keywords: "fullscreen " + options(FullScreenFrame.self, \.title))
 
     // Sidebar
+    static let sidebarStyle = SettingEntry(
+        id: SettingKey.sidebarStyle, pane: .sidebar, title: "Projects",
+        keywords: "sidebar style layout linear classic arc spaces list " + options(SidebarStyle.self, \.title))
     static let sidebarAutoHides = SettingEntry(
         id: SettingKey.sidebarAutoHides, pane: .sidebar, title: "Show the hidden sidebar when pointing at the left edge",
         keywords: "peek hover auto hide reveal mouse")
@@ -193,8 +199,8 @@ extension SettingEntry {
         SettingEntry(id: paneID(pane), pane: pane, title: "\(pane.title) Settings", keywords: "preferences")
     } + [
         launchPage, newTaskPosition, commitDestination, confirmDeletes,
-        appearance, accent, interfaceStyle, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
-        sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsPlanning,
+        look, appearance, accent, interfaceStyle, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
+        sidebarStyle, sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsPlanning,
         cardStyle, showTaskID, showPriority, showLabels, showDueDate, showModule, showBacklogColumn, swimlanes, doneWindow,
         dataFile, automaticBackups, lastBackup, transfer,
         appIconLook, appIcon,

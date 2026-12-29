@@ -81,9 +81,10 @@ private final class MenuAction: NSObject {
 }
 
 extension AppModel {
-    /// The project menu for the page the sidebar shows, plus New Project; none on the New Project page.
+    /// The project menu for the page the sidebar shows, plus New Project; none on the New Project page,
+    /// or in the Linear sidebar, where no one project is showing.
     func sidebarFallbackMenu() -> NSMenu? {
-        guard projectDraft == nil, let project = spaceProject else { return nil }
+        guard projectDraft == nil, !usesLinearSidebar, let project = spaceProject else { return nil }
         let menu = NSMenu()
         for item in ProjectMenu.items(model: self, project: project) + [nil, .init(title: "New Project…") { self.beginNewProject() }] {
             menu.addItem(item.map { MenuAction.item($0.title, $0.action) } ?? .separator())

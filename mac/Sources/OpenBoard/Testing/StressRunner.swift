@@ -62,6 +62,7 @@ enum StressRunner {
             guard let task = context.model.tasks(forProject: context.project.id).first else { return }
             await openAndClose { context.model.openInSheet(task) } close: { context.model.taskDraft = nil }
         },
+        Action(name: "issues", isEveryday: false) { await scrollIssues($0) },
         Action(name: "theme", isEveryday: false) { context in
             await openAndClose { context.model.editTheme(of: context.project) } close: { context.model.themeEditorProjectID = nil }
         },
@@ -85,6 +86,41 @@ enum StressRunner {
         Action(name: "overlays", isEveryday: false) { await RightClickProbe.overlays($0) },
         Action(name: "swipe", isEveryday: false) { await RightClickProbe.swipes($0) },
     ]
+
+    /// Once a round: opens All Issues with everything in it, scrolls to the end and back, then opens
+    /// Projects. Logs how long the page took to show and the longest the main thread kept a frame waiting.
+    private static func scrollIssues(_ context: Context) async {
+        let model = context.model
+        guard context.project.id == model.projects.first?.id else { return }
+        let clock = ContinuousClock()
+        model.defaults.set(IssueScope.all.rawValue, forKey: SettingKey.issuesScope)
+        let opening = clock.now
+        model.go(to: .allIssues)
+        await pause(1)
+        context.window.displayIfNeeded()
+        let opened = clock.now - opening
+        await pause(600)
+        func scrollViews(in view: NSView?) -> [NSScrollView] {
+            guard let view else { return [] }
+            return ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
+        }
+        func height(_ scroll: NSScrollView) -> CGFloat { scroll.documentView?.frame.height ?? 0 }
+        guard let list = scrollViews(in: context.window.contentView).max(by: { height($0) < height($1) }) else { return }
+        var waits: [Duration] = []
+        for step in 0..<120 {
+            let part = CGFloat(step < 60 ? step : 120 - step) / 60
+            let start = clock.now
+            list.contentView.scroll(to: NSPoint(x: 0, y: part * max(0, height(list) - list.contentSize.height)))
+            list.reflectScrolledClipView(list.contentView)
+            context.window.displayIfNeeded()
+            waits.append(clock.now - start)
+            await pause(8)
+        }
+        waits.sort()
+        log("STRESS issues: \(model.tasks.count) items, \(Int(height(list))) pt tall, opened in \(opened), frame median \(waits[60]), 95% \(waits[114]), worst \(waits[119])")
+        model.go(to: .allProjects)
+        await pause(300)
+    }
 
     static func runIfRequested(model: AppModel) async {
         let environment = ProcessInfo.processInfo.environment

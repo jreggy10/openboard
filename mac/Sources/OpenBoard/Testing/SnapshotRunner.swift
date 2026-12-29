@@ -53,7 +53,12 @@ enum SnapshotRunner {
             return
         }
 
-        var pages = [SnapshotPage(name: "home", destination: .home)]
+        var pages = [
+            SnapshotPage(name: "home", destination: .home),
+            SnapshotPage(name: "issues", destination: .allIssues),
+            SnapshotPage(name: "issues-inspector", destination: .allIssues, selectsTask: true),
+            SnapshotPage(name: "projects", destination: .allProjects),
+        ]
         if let project = model.projects.first {
             let destination = Destination.project(project.id)
             pages += [
@@ -70,6 +75,22 @@ enum SnapshotRunner {
             ]
         }
 
+        // Only the pages across projects and the sidebar, for a quick look.
+        if ProcessInfo.processInfo.environment["APP_SNAPSHOT_PAGES"] == "1" {
+            await checkAllProjectPages(model: model, window: window, output: output)
+            pages = pages.filter { ["issues", "issues-inspector", "projects", "list"].contains($0.name) }
+            for page in pages {
+                for (mode, appearance) in modes {
+                    NSApp.appearance = NSAppearance(named: appearance)
+                    show(page, in: model)
+                    try? await Task.sleep(for: .milliseconds(800))
+                    capture(window, to: output.appending(path: "\(page.name)-\(mode).png"))
+                }
+            }
+            if failures > 0 { exit(1) }
+            NSApp.terminate(nil)
+            return
+        }
         let boardOnly = ProcessInfo.processInfo.environment["APP_SNAPSHOT_BOARD_ONLY"] == "1"
         if boardOnly { pages = pages.filter { $0.name.hasPrefix("kanban") } }
         for page in pages {
@@ -100,8 +121,11 @@ enum SnapshotRunner {
         model.isSearching = false
         model.dragging = nil
         await checkSolidInterface(model: model, window: window, output: output)
-        await captureSwipe(model: model, window: window, output: output)
-        await checkMouseButtons(model: model)
+        await checkAllProjectPages(model: model, window: window, output: output)
+        if !model.usesLinearSidebar {
+            await captureSwipe(model: model, window: window, output: output)
+            await checkMouseButtons(model: model)
+        }
         await checkNewProject(model: model, window: window, output: output)
         await checkSearch(model: model, window: window, output: output)
         model.defaults.set(WorkLayout.kanban.rawValue, forKey: SettingKey.workLayout)
@@ -1366,6 +1390,88 @@ enum SnapshotRunner {
     }
 
     static let modes: [(String, NSAppearance.Name)] = [("light", .aqua), ("dark", .darkAqua)]
+
+    /// All Issues, Projects, and what the sidebar does with them.
+    private static func checkAllProjectPages(model: AppModel, window: NSWindow, output: URL) async {
+        func check(_ name: String, _ passed: Bool) {
+            log("PAGES \(name) \(passed ? "ok" : "FAIL")")
+            if !passed { failures += 1 }
+        }
+        let before = model.destination
+        model.go(to: .allIssues)
+        let everything = model.projects.reduce(0) { $0 + model.tasks(forProject: $1.id).count }
+        for grouping in IssueGrouping.allCases {
+            let groups = model.issueGroups(scope: .all, by: grouping)
+            let ids = groups.flatMap { $0.tasks.map(\.id) }
+            check("\(grouping) shows each item once", ids.count == everything && Set(ids).count == everything)
+            check("\(grouping) group ids are unique", Set(groups.map(\.id)).count == groups.count)
+        }
+        let active = model.issueGroups(scope: .active, by: .status).flatMap(\.tasks)
+        check("active leaves out backlog and done", active.allSatisfy { $0.status == .todo || $0.status == .doing })
+        model.showsOverdueOnly = true
+        check("overdue filter", model.issueGroups(scope: .all, by: .status).flatMap(\.tasks)
+            .allSatisfy { $0.status != .done && Day.isOverdue($0.dueDate ?? "~") })
+        model.clearFilters()
+        if let name = model.labelNames.first {
+            model.labelNameFilter = [name.lowercased()]
+            let found = model.issueGroups(scope: .all, by: .project).flatMap(\.tasks)
+            check("label filter by name", !found.isEmpty && found.allSatisfy { task in
+                model.labels(of: task).contains { $0.name.lowercased() == name.lowercased() }
+            })
+        }
+        model.clearFilters()
+
+        // Finishing an item in the list keeps the page, and the sidebar's count follows.
+        if let task = active.first {
+            let count = model.openCounts[task.projectId] ?? 0
+            model.selectedTaskID = task.id
+            check("panel opens beside the list", model.showsInspector)
+            model.setStatus(.done, of: task)
+            check("done in the list", model.destination == .allIssues && model.openCounts[task.projectId] == count - 1)
+            model.setStatus(task.status, of: task)
+            check("count comes back", model.openCounts[task.projectId] == count)
+        }
+        model.defaults.set(IssueGrouping.project.rawValue, forKey: SettingKey.issuesGrouping)
+        model.defaults.set(IssueScope.all.rawValue, forKey: SettingKey.issuesScope)
+        model.selectedTaskID = nil
+        for (mode, appearance) in modes {
+            NSApp.appearance = NSAppearance(named: appearance)
+            try? await Task.sleep(for: .milliseconds(700))
+            capture(window, to: output.appending(path: "issues-by-project-\(mode).png"))
+        }
+        model.defaults.removeObject(forKey: SettingKey.issuesGrouping)
+        model.defaults.removeObject(forKey: SettingKey.issuesScope)
+
+        model.beginNewTask()
+        check("new item from All Issues", model.taskDraft != nil)
+        try? await Task.sleep(for: .milliseconds(900))
+        if let sheet = window.attachedSheet { capture(sheet, to: output.appending(path: "issues-new-item-dark.png")) }
+        model.taskDraft = nil
+        try? await Task.sleep(for: .milliseconds(500))
+
+        if model.usesLinearSidebar, let project = model.projects.last {
+            model.beginNewProject()
+            try? await Task.sleep(for: .milliseconds(500))
+            capture(window, to: output.appending(path: "linear-new-project-dark.png"))
+            check("New Project keeps the page", model.projectDraft != nil && model.destination == .allIssues)
+            model.cancelNewProject()
+            check("Cancel closes the form", model.projectDraft == nil && model.destination == .allIssues)
+            check("no project commands on All Issues", model.commandProject == nil)
+            model.pager.show(project.id, model: model)
+            check("a click switches at once", model.destination == .project(project.id) && model.pager.neighborID == nil)
+            model.editTheme(of: project)
+            try? await Task.sleep(for: .milliseconds(900))
+            log("PAGES theme editor for \(model.themeEditorProjectID ?? "none"), windows \(NSApp.windows.filter(\.isVisible).map(\.className))")
+            check("theme editor opens", NSApp.windows.contains { $0.isVisible && $0.className.contains("Popover") })
+            model.themeEditorProjectID = nil
+            model.showProjectList()
+            try? await Task.sleep(for: .milliseconds(900))
+            check("project list opens", NSApp.windows.contains { $0.isVisible && $0.className.contains("Popover") })
+            model.isShowingProjectList = false
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        model.destination = before
+    }
 
     private struct SnapshotPage {
         let name: String

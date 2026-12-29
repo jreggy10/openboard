@@ -277,6 +277,13 @@ extension AppModel {
         attempt { try store.exportJson() }
     }
 
+    /// Imports a Linear workspace CSV; with `dryRun`, only says what it would do.
+    func importLinear(_ csv: String, dryRun: Bool) -> LinearImportSummary? {
+        let summary = attempt { try store.importLinear(content: csv, dryRun: dryRun) }
+        if !dryRun { reload() }
+        return summary
+    }
+
     func importJSON(_ json: String, mode: ImportMode) -> ImportSummary? {
         let summary = attempt { try store.importJson(json: json, mode: mode) }
         reload()

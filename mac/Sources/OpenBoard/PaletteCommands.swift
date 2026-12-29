@@ -25,7 +25,11 @@ struct PaletteCommand: Identifiable {
                            keywords: "create add task issue") { $0.beginNewTask() },
             PaletteCommand(id: "new-project", title: "New Project…", symbol: "plus.square", shortcut: "⇧⌘N",
                            keywords: "create add space") { $0.beginNewProject() },
-            PaletteCommand(id: "home", title: "Go to Home", symbol: "house", shortcut: "⌘0") { $0.destination = .home },
+            PaletteCommand(id: "home", title: "Go to Home", symbol: "house", shortcut: "⌘0") { $0.go(to: .home) },
+            PaletteCommand(id: "all-issues", title: "Go to All Issues", symbol: "checklist", shortcut: "⌥⌘1",
+                           keywords: "work items tasks every project") { $0.go(to: .allIssues) },
+            PaletteCommand(id: "projects-page", title: "Go to Projects", symbol: "square.stack.3d.up", shortcut: "⌥⌘2",
+                           keywords: "all progress overview table") { $0.go(to: .allProjects) },
             PaletteCommand(id: "all-projects", title: "All Projects…", symbol: "list.bullet", shortcut: "⌘P",
                            keywords: "list switch go projects") { $0.showProjectList() },
             PaletteCommand(id: "manage", title: "Manage Projects…", symbol: "folder.badge.gearshape", shortcut: "⌥⌘P",
@@ -46,7 +50,7 @@ struct PaletteCommand: Identifiable {
                                            shortcut: "⌥⌘R", keywords: "sync now") { $0.runAllConnectors() })
         }
 
-        if let project = model.spaceProject {
+        if let project = model.commandProject {
             let name = project.name
             commands += [
                 PaletteCommand(id: "theme", title: "Edit Theme of \(name)…", symbol: "paintpalette", shortcut: "⇧⌘T",

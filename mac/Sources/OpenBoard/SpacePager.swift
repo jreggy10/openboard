@@ -72,6 +72,17 @@ final class SpacePager {
     /// Slides to `targetID`, from the right when it comes later in the sidebar order.
     func show(_ targetID: String, model: AppModel) {
         finishPending(model: model)
+        if model.usesLinearSidebar {
+            // Every project is in view there: switch at once, with nothing to slide.
+            withoutAnimation {
+                anchorID = nil
+                offset = 0
+                setNeighbor(nil, side: neighborSide)
+                leadingID = nil
+                model.landPager(on: targetID)
+            }
+            return
+        }
         guard let currentID = currentID(model: model), targetID != currentID else {
             model.landPager(on: targetID)
             return
@@ -120,6 +131,7 @@ final class SpacePager {
     /// over the sidebar; only gestures and clicks that start there count. The back and forward buttons
     /// slide one project at a time, with the same setting as the swipe.
     func handle(_ event: NSEvent, inside: Bool, model: AppModel) -> Bool {
+        guard !model.usesLinearSidebar else { return false }
         if event.type == .otherMouseDown {
             // Buttons count from 0: 3 is back, 4 is forward.
             guard inside, model.defaults.bool(forKey: SettingKey.swipeBetweenProjects),

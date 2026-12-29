@@ -221,9 +221,9 @@ private struct FilterControls: View {
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isActive ? Color.accentColor : Color.primary)
+                .foregroundStyle(isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 .frame(width: 30, height: 24)
-                .background(isActive ? Color.accentColor.opacity(0.15) : Color.clear, in: Capsule())
+                .background(.tint.opacity(isActive ? 0.15 : 0), in: Capsule())
                 .frame(height: 28)
                 .contentShape(Rectangle())
         }
@@ -328,6 +328,9 @@ struct WorkItemRow: View {
     var showsProject = false
     /// For narrow cards: only the project icon and the due date next to the title.
     var isCompact = false
+    /// Lets a row that shows its project be renamed in place, as in All Issues.
+    var isEditable = false
+    @Environment(\.look) private var look
 
     var body: some View {
         if isCompact { compact } else { full }
@@ -358,14 +361,26 @@ struct WorkItemRow: View {
         .padding(.vertical, 3)
     }
 
+    private var canRename: Bool { !showsProject || isEditable }
+
     private var full: some View {
-        HStack(spacing: 10) {
-            KindIcon(kind: task.kind)
+        HStack(spacing: look == .linear ? 8 : 10) {
+            // Linear's order: priority, id, status, title. The type comes before the labels.
+            if look == .linear {
+                PriorityIcon(priority: task.priority)
+                    .frame(width: 18)
+            } else {
+                KindIcon(kind: task.kind)
+            }
             Text(model.identifier(of: task))
-                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .font(.system(size: 12, weight: look == .linear ? .regular : .medium).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 56, alignment: .leading)
-            if model.renamingTaskID == task.id && !showsProject {
+            if look == .linear {
+                StatusIcon(status: task.status)
+                    .frame(width: 16)
+            }
+            if model.renamingTaskID == task.id && canRename {
                 TitleField(title: task.title, font: .body) { title in
                     if let title { model.renameTask(task, to: title) } else { model.renamingTaskID = nil }
                 }
@@ -374,7 +389,7 @@ struct WorkItemRow: View {
                     .lineLimit(1)
                     .foregroundStyle(task.status == .done ? .secondary : .primary)
                     .simultaneousGesture(TapGesture(count: 2).onEnded {
-                        if !showsProject { model.renamingTaskID = task.id }
+                        if canRename { model.renamingTaskID = task.id }
                     })
             }
             Spacer(minLength: 8)
@@ -393,6 +408,9 @@ struct WorkItemRow: View {
                 }
                 .foregroundStyle(.secondary)
             }
+            if look == .linear && task.kind != .task {
+                KindIcon(kind: task.kind)
+            }
             ForEach(model.labels(of: task).prefix(2), id: \.id) { LabelChip(label: $0) }
             if task.agentSession.holds {
                 AgentChip(task: task)
@@ -400,24 +418,25 @@ struct WorkItemRow: View {
             if let dueDate = task.dueDate {
                 DueChip(dueDate: dueDate, isDone: task.status == .done)
             }
-            if task.priority != .noPriority {
+            if task.priority != .noPriority && look != .linear {
                 Chip { PriorityIcon(priority: task.priority) }
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, look == .linear ? 1 : 3)
     }
 }
 
 struct ProgressBar: View {
     let fraction: Double
-    var tint: Color = .accentColor
+    /// The app's accent when nil.
+    var tint: Color?
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Capsule().fill(.quaternary.opacity(0.7))
                 Capsule()
-                    .fill(tint.gradient)
+                    .fill(tint.map { AnyShapeStyle($0.gradient) } ?? AnyShapeStyle(.tint))
                     .frame(width: max(geometry.size.width * min(max(fraction, 0), 1), fraction > 0 ? 6 : 0))
             }
         }

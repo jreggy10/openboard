@@ -69,7 +69,10 @@ extension AppModel {
     func cancelNewProject() {
         guard projectDraft != nil else { return }
         themeEditorProjectID = nil
-        if let back = spaceID {
+        if usesLinearSidebar {
+            // The page stayed where it was while the form was open.
+            projectDraft = nil
+        } else if let back = spaceID {
             pager.show(back, model: self)
         } else {
             projectDraft = nil

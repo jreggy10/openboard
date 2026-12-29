@@ -27,6 +27,25 @@ struct NewTaskSheet: View {
 
     private var isEditing: Bool { draft.editingTaskID != nil }
 
+    /// Another project has its own lanes, labels, and modules, and its own repository.
+    private var projectChoice: Binding<String> {
+        Binding(
+            get: { draft.projectID },
+            set: { id in
+                let status = lanes.first { $0.id == draft.laneID }?.status ?? .todo
+                let target = model.lanes(forProject: id)
+                guard id != draft.projectID, let lane = target.first(where: { $0.status == status }) ?? target.first
+                else { return }
+                draft.projectID = id
+                draft.laneID = lane.id
+                draft.labelIDs = []
+                draft.moduleID = nil
+                draft.commitID = nil
+                draft.commitDate = nil
+            }
+        )
+    }
+
     private var heading: String {
         guard let id = draft.editingTaskID, let task = model.tasks.first(where: { $0.id == id }) else { return "New work item" }
         return model.identifier(of: task)
@@ -34,9 +53,19 @@ struct NewTaskSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // The work item goes on the board you're on; its project shows here, not as a choice.
+            // The work item goes on the board you're on, so its project shows here and isn't a choice.
+            // From a page across projects there is no such board, and it is one.
             HStack(spacing: 6) {
-                if let project = model.project(withID: draft.projectID) {
+                if !isEditing && model.selectedProject == nil {
+                    Picker("Project", selection: projectChoice) {
+                        ForEach(model.projects, id: \.id) { Text($0.name).tag($0.id) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                } else if let project = model.project(withID: draft.projectID) {
                     ProjectTile(icon: project.icon, size: 18)
                     Text(project.name).foregroundStyle(.secondary)
                     Image(systemName: "chevron.right")

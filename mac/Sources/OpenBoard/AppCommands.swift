@@ -27,7 +27,7 @@ struct AppCommands: Commands {
     }
 
     private var hasSpace: Bool {
-        model?.spaceProject != nil
+        model?.commandProject != nil
     }
 
     var body: some Commands {
@@ -104,8 +104,14 @@ struct AppCommands: Commands {
                 .keyboardShortcut("k")
                 .disabled(model == nil)
             Divider()
-            Button("Home") { model?.destination = .home }
+            Button("Home") { model?.go(to: .home) }
                 .keyboardShortcut("0")
+                .disabled(model == nil)
+            Button("All Issues") { model?.go(to: .allIssues) }
+                .keyboardShortcut("1", modifiers: [.command, .option])
+                .disabled(model == nil)
+            Button("Projects") { model?.go(to: .allProjects) }
+                .keyboardShortcut("2", modifiers: [.command, .option])
                 .disabled(model == nil)
             ForEach(Array(ProjectTab.allCases.enumerated()), id: \.element) { index, tab in
                 Button(tab.title) { model?.projectTab = tab }
@@ -117,12 +123,12 @@ struct AppCommands: Commands {
                 if let model { model.pager.showAdjacent(1, model: model) }
             }
             .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-            .disabled(!hasSpace)
+            .disabled(model?.spaceProject == nil)
             Button("Previous Project") {
                 if let model { model.pager.showAdjacent(-1, model: model) }
             }
             .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-            .disabled(!hasSpace)
+            .disabled(model?.spaceProject == nil)
             Button("All Projects…") { model?.showProjectList() }
                 .keyboardShortcut("p")
                 .disabled(model?.projects.isEmpty ?? true)
@@ -218,7 +224,7 @@ struct AppCommands: Commands {
 
     /// Runs `action` on the project the sidebar shows.
     private func withSpace(_ action: (AppModel, Project) -> Void) {
-        if let model, let project = model.spaceProject { action(model, project) }
+        if let model, let project = model.commandProject { action(model, project) }
     }
 
     private func canMoveSelectedTask(by offset: Int) -> Bool {

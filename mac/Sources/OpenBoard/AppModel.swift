@@ -4,6 +4,10 @@ import SwiftUI
 
 enum Destination: Hashable {
     case home
+    /// Every project's work items in one list.
+    case allIssues
+    /// Every project in one table.
+    case allProjects
     case project(String)
 }
 
@@ -97,6 +101,13 @@ final class AppModel {
     /// Tasks of the selected project, or of every active project on Home.
     private(set) var tasks: [TaskItem] = []
     private var tasksByLane: [String: [TaskItem]] = [:]
+    /// Lanes, labels, and modules of every project while a page across projects shows, so its rows
+    /// don't each read the store.
+    private var lanesByProject: [String: [Lane]] = [:]
+    private var labelsByProject: [String: [TaskLabel]] = [:]
+    private var modulesByProject: [String: [Module]] = [:]
+    /// Unfinished work items per project, for the sidebar.
+    private(set) var openCounts: [String: Int] = [:]
     @ObservationIgnored private(set) var taskRevision: UInt64 = 0
     /// Bumped by every reload. Lookups for a project that isn't open read the store directly, which
     /// SwiftUI can't watch, so they read this too and their views redraw when the data changes.
@@ -145,6 +156,10 @@ final class AppModel {
     var labelFilter: Set<String> = []
     var kindFilter: Set<TaskKind> = []
     var moduleFilter: String?
+    /// All Issues only. Labels go by lowercase name there: each project has its own.
+    var projectFilter: Set<String> = []
+    var labelNameFilter: Set<String> = []
+    var showsOverdueOnly = false
 
     var isSidebarVisible = true
 
@@ -309,10 +324,33 @@ final class AppModel {
         spaceID.flatMap(project(withID:))
     }
 
-    /// The task panel shows beside the page while a work item is selected on the Board tab.
+    /// The project menu commands act on: the one whose page the sidebar shows. The Linear sidebar
+    /// shows every project, so there it is the open one, and none on Home or a page across projects.
+    var commandProject: Project? {
+        usesLinearSidebar ? selectedProject : spaceProject
+    }
+
+    var usesLinearSidebar: Bool {
+        defaults.choice(SettingKey.sidebarStyle, default: SidebarStyle.linear) == .linear
+    }
+
+    /// Opens Home or a page across projects, leaving the New Project form if it's open.
+    func go(to page: Destination) {
+        pager.finishPending(model: self)
+        if projectDraft != nil && usesLinearSidebar {
+            projectDraft = nil
+            themeEditorProjectID = nil
+        }
+        destination = page
+    }
+
+    /// The task panel shows beside the page while a work item is selected on the Board tab or in All Issues.
     var showsInspector: Bool {
-        guard case .project = destination else { return false }
-        return projectTab == .workItems && selectedTask != nil
+        switch destination {
+        case .project: projectTab == .workItems && selectedTask != nil
+        case .allIssues: selectedTask != nil
+        case .home, .allProjects, nil: false
+        }
     }
 
     func history(of task: TaskItem) -> [TaskChange] {
@@ -359,12 +397,14 @@ final class AppModel {
 
     func lanes(forProject projectID: String) -> [Lane] {
         if projectID == selectedProject?.id { return lanes }
+        if let loaded = lanesByProject[projectID] { return loaded }
         _ = storeRevision
         return attempt { try store.lanes(projectId: projectID) } ?? []
     }
 
     func labels(forProject projectID: String) -> [TaskLabel] {
         if projectID == selectedProject?.id { return labels }
+        if let loaded = labelsByProject[projectID] { return loaded }
         _ = storeRevision
         return attempt { try store.labels(projectId: projectID) } ?? []
     }
@@ -407,6 +447,7 @@ final class AppModel {
 
     func modules(forProject projectID: String) -> [Module] {
         if projectID == selectedProject?.id { return modules }
+        if let loaded = modulesByProject[projectID] { return loaded }
         _ = storeRevision
         return attempt { try store.modules(projectId: projectID) } ?? []
     }
@@ -435,6 +476,27 @@ final class AppModel {
             destination = .home
         }
         reloadTasks()
+        // A page across projects has just counted them all.
+        if case .project = destination {
+            for project in projects where project.id != selectedProject?.id {
+                countOpen((try? store.tasks(projectId: project.id)) ?? [], in: project.id)
+            }
+        }
+    }
+
+    private func countOpen(_ tasks: [TaskItem], in projectID: String) {
+        let count = tasks.count { $0.status != .done }
+        if openCounts[projectID] != count { openCounts[projectID] = count }
+    }
+
+    /// Counts the loaded projects again; the others can't have changed.
+    private func countLoaded() {
+        if case .project(let id) = destination {
+            countOpen(tasks, in: id)
+        } else {
+            let grouped = Dictionary(grouping: tasks, by: \.projectId)
+            for project in projects { countOpen(grouped[project.id] ?? [], in: project.id) }
+        }
     }
 
     func reloadTasks() {
@@ -442,12 +504,18 @@ final class AppModel {
         storeRevision &+= 1
         switch destination {
         case .project(let id):
+            lanesByProject = [:]
+            labelsByProject = [:]
+            modulesByProject = [:]
             lanes = attempt { try store.lanes(projectId: id) } ?? []
             labels = attempt { try store.labels(projectId: id) } ?? []
             modules = attempt { try store.modules(projectId: id) } ?? []
             tasks = attempt { try store.tasks(projectId: id) } ?? []
             blockedTaskIDs = Set(attempt { try store.blockedTaskIds(projectId: id) } ?? [])
-        case .home, nil:
+        case .home, .allIssues, .allProjects, nil:
+            lanesByProject = loadEach { try store.lanes(projectId: $0) }
+            labelsByProject = loadEach { try store.labels(projectId: $0) }
+            modulesByProject = loadEach { try store.modules(projectId: $0) }
             lanes = []
             labels = []
             modules = []
@@ -460,6 +528,13 @@ final class AppModel {
         if let selectedTaskID, !tasks.contains(where: { $0.id == selectedTaskID }) {
             self.selectedTaskID = nil
         }
+        countLoaded()
+    }
+
+    private func loadEach<Item>(_ read: (String) throws -> [Item]) -> [String: [Item]] {
+        Dictionary(uniqueKeysWithValues: projects.map { project in
+            (project.id, attempt { try read(project.id) } ?? [])
+        })
     }
 
     /// Opens a task from anywhere (Home, search): its project's work items, with the task in the inspector.
@@ -474,6 +549,7 @@ final class AppModel {
 
     var hasActiveFilters: Bool {
         !priorityFilter.isEmpty || !labelFilter.isEmpty || !kindFilter.isEmpty || moduleFilter != nil
+            || !projectFilter.isEmpty || !labelNameFilter.isEmpty || showsOverdueOnly
     }
 
     func clearFilters() {
@@ -481,6 +557,9 @@ final class AppModel {
         labelFilter = []
         kindFilter = []
         moduleFilter = nil
+        projectFilter = []
+        labelNameFilter = []
+        showsOverdueOnly = false
     }
 
     func matchesFilters(_ task: TaskItem) -> Bool {
@@ -533,6 +612,7 @@ final class AppModel {
         tasksByLane = Dictionary(grouping: tasks, by: \.laneId)
         if statusChanged {
             reloadBlockedTaskIDs()
+            countLoaded()
         }
     }
 
@@ -574,6 +654,7 @@ final class AppModel {
         } else if statusChanged {
             reloadBlockedTaskIDs()
         }
+        if statusChanged { countLoaded() }
     }
 
     // MARK: One thing open at a time

@@ -7,6 +7,12 @@ enum SettingKey {
     static let appIcon = "appIcon"
     static let appIconLook = "appIconLook"
     static let density = "cardDensity"
+    static let look = "look"
+    static let sidebarStyle = "sidebarStyle"
+    static let issuesScope = "issuesScope"
+    static let issuesGrouping = "issuesGrouping"
+    static let projectsSort = "projectsSort"
+    static let projectsSortReversed = "projectsSortReversed"
     static let showTaskID = "showTaskID"
     static let showPriority = "showPriority"
     static let showDueDate = "showDueDate"
@@ -40,11 +46,17 @@ enum SettingKey {
 
     static func registerDefaults(in defaults: UserDefaults) {
         defaults.register(defaults: [
+            look: AppLook.linear.rawValue,
+            sidebarStyle: SidebarStyle.linear.rawValue,
+            issuesScope: IssueScope.active.rawValue,
+            issuesGrouping: IssueGrouping.status.rawValue,
+            projectsSort: ProjectSort.manual.rawValue,
+            projectsSortReversed: false,
             appearance: AppAppearance.system.rawValue,
-            accent: AccentChoice.blue.rawValue,
+            accent: AccentChoice.indigo.rawValue,
             appIcon: AppIconStyle.standard.rawValue,
             appIconLook: AppIconLook.light.rawValue,
-            density: CardDensity.comfortable.rawValue,
+            density: CardDensity.compact.rawValue,
             showTaskID: true,
             showPriority: true,
             showDueDate: true,
@@ -61,13 +73,13 @@ enum SettingKey {
             confirmDeletes: true,
             automaticBackups: true,
             swipeBetweenProjects: true,
-            themeTint: ThemeTint.window.rawValue,
+            themeTint: ThemeTint.off.rawValue,
             sidebarShowsPlanning: true,
             sidebarWidth: Sidebar.defaultWidth,
             foldedSidebarSections: "",
             sidebarAutoHides: true,
-            cardStyle: SurfaceStyle.glass.rawValue,
-            interfaceStyle: SurfaceStyle.glass.rawValue,
+            cardStyle: SurfaceStyle.solid.rawValue,
+            interfaceStyle: SurfaceStyle.solid.rawValue,
             pageFrame: true,
             pageFrameWidth: PageFrame.defaultWidth,
             pageCornerRadius: PageFrame.defaultCornerRadius,
@@ -127,6 +139,46 @@ enum AccentChoice: String, CaseIterable, Identifiable {
         case .green: .green
         case .teal: .teal
         case .graphite: .gray
+        }
+    }
+}
+
+/// The whole app's look. Picking one also sets the settings it is made of (`apply`), and each of those
+/// can still be changed on its own.
+enum AppLook: String, CaseIterable, Identifiable {
+    case linear, classic
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .linear: "Linear"
+        case .classic: "Classic"
+        }
+    }
+
+    func apply(to defaults: UserDefaults) {
+        let isLinear = self == .linear
+        let surface: SurfaceStyle = isLinear ? .solid : .glass
+        defaults.set(rawValue, forKey: SettingKey.look)
+        defaults.set(surface.rawValue, forKey: SettingKey.interfaceStyle)
+        defaults.set(surface.rawValue, forKey: SettingKey.cardStyle)
+        defaults.set((isLinear ? ThemeTint.off : .window).rawValue, forKey: SettingKey.themeTint)
+        defaults.set((isLinear ? AccentChoice.indigo : .blue).rawValue, forKey: SettingKey.accent)
+        defaults.set((isLinear ? CardDensity.compact : .comfortable).rawValue, forKey: SettingKey.density)
+    }
+}
+
+/// Every project in one list, or one project at a time like Arc's Spaces.
+enum SidebarStyle: String, CaseIterable, Identifiable {
+    case linear, classic
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .linear: "All projects"
+        case .classic: "One at a time"
         }
     }
 }
@@ -279,9 +331,11 @@ enum NewTaskPosition: String, CaseIterable, Identifiable {
 struct Themed: ViewModifier {
     @AppStorage(SettingKey.accent) private var accent: AccentChoice = .blue
     @AppStorage(SettingKey.appearance) private var appearance: AppAppearance = .system
+    @AppStorage(SettingKey.look) private var look: AppLook = .linear
 
     func body(content: Content) -> some View {
         content
+            .environment(\.look, look)
             .tint(accent.color)
             .onChange(of: appearance, initial: true) { NSApp.appearance = appearance.nsAppearance }
     }

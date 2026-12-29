@@ -69,7 +69,7 @@ struct PinnedSection: View {
     }
 }
 
-private struct PinnedRow: View {
+struct PinnedRow: View {
     let model: AppModel
     let project: Project
     let item: PinnedItem

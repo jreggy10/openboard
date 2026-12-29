@@ -23,19 +23,19 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (122 feature rows; a cell's first
+Counts generated mechanically from the tables below (128 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 99 | 11 | 13 | 123 |
-| Windows | 79 | 25 | 19 | 123 |
-| Linux | 28 | 49 | 46 | 123 |
+| macOS | 105 | 10 | 13 | 128 |
+| Windows | 79 | 25 | 24 | 128 |
+| Linux | 28 | 49 | 51 | 128 |
 
 Headline gaps:
 
 - **macOS** is the most complete GUI (only one with connector management, commit details,
-  read-only outside-link chips), but like Linux it has **no internal task links in the
+  read-only outside-link chips, All Issues and All Projects pages, Linear import), but like Linux it has **no internal task links in the
   GUI** — Windows has them fully, and the core/UniFFI bridge exposes them unused. Board
   display options (layout, backlog, density, swimlanes, done window, card fields/style)
   are still one global setting; Windows keeps them per project.
@@ -67,9 +67,10 @@ Headline gaps:
 | Launch failure screen + error surfacing | ✅ "Can't Open Your Data" + error alert | ✅ failure window + closable InfoBar | ◐ no failure screen: a store that won't open prints to stderr and quits; AlertDialog on failed actions |
 | One-open-at-a-time overlay rule | ✅ 15 presentation cases, mutually exclusive | ✅ Presentation enum, mutually exclusive | ◐ modal dialogs independent; no central arbitration |
 | Project dots + number-key project switching | ✅ ⌃1–9, ⌥⌘←/→, ⌘P list | ✅ Alt+1–9, Ctrl+Alt+←/→, Ctrl+P list | ◐ Alt+1–9 and dots (all shown, no 4-dot scroll window); no prev/next shortcut, no project list |
-| Swipe/wheel pager between projects | ✅ trackpad swipe over the sidebar, rubber-band + overscroll "+" page | ✅ horizontal wheel over the sidebar (Shift-wheel anywhere) + overscroll "+" page | ◐ sideways scroll over the sidebar steps one project; no slide, overscroll page, or theme blend |
-| Mouse back/forward buttons switch project | ✅ buttons 3/4 over the sidebar, while swipe switching is on | ✅ XButton1/2 anywhere in the window, always on | ❌ |
+| Swipe/wheel pager between projects | ✅ classic sidebar: trackpad swipe over it, rubber-band + overscroll "+" page | ✅ horizontal wheel over the sidebar (Shift-wheel anywhere) + overscroll "+" page | ◐ sideways scroll over the sidebar steps one project; no slide, overscroll page, or theme blend |
+| Mouse back/forward buttons switch project | ✅ buttons 3/4 over the classic sidebar, while swipe switching is on | ✅ XButton1/2 anywhere in the window, always on | ❌ |
 | Drag bottom-bar dots to reorder projects | ✅ system drag; target dot shows its icon (no insertion line) | ❌ (↑↓ buttons in Manage Projects only) | ❌ (menu Move left/right only) |
+| Sidebar listing every project at once (Linear style) | ✅ default; Home, Issues, Projects, pins, and each project unfolding to its tabs, drag to reorder; Settings › Sidebar switches back to one project at a time | ❌ | ❌ |
 
 ## 2. Projects
 
@@ -144,8 +145,10 @@ Headline gaps:
 
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
-| Home reachable from sidebar | ◐ no Home button; ⌘0, palette, or launch setting | ✅ Home nav item | ✅ Home tab |
+| Home reachable from sidebar | ✅ Home row in the default sidebar, ⌘0 (the classic sidebar has no Home button) | ✅ Home nav item | ✅ Home tab |
 | Home blocks: overdue, due this week, in progress, projects grid | ◐ blocks exist; task rows and project tiles have no context menus | ✅ rows and tiles have context menus | ◐ blocks exist; rows/tiles have no context menus |
+| All Issues page across projects | ✅ ⌥⌘1; Active/Backlog/All, grouped by status, project, priority, or due date; filters by project, priority, type, label name, overdue; opens beside the list | ❌ | ❌ |
+| All Projects table | ✅ ⌥⌘2; status, progress, open, overdue, next due; sortable columns | ❌ | ❌ |
 | Overview page | ✅ stat tiles (incl. Overdue), progress, due-soon and completed cards, clickable label/module cards, Edit Project… | ◐ no stat tiles (progress card with open/in-progress captions); labels card has no per-label progress | ◐ display-only: progress + lane counts, nothing clickable |
 | Filters Type/Priority/Labels/Module | ✅ | ✅ | ✅ |
 | Filter state persistence | ◐ session only; cleared on project/Home change and when a task opens from Home, search, or Overview; kept across tabs | ◐ same as macOS | ◐ session only; also cleared on every tab switch and when opening a List/Home row |
@@ -195,6 +198,7 @@ Headline gaps:
 | Settings window with panes + search jump-to-setting | ✅ 880×700 default (resizable, Esc clears search then closes), 7 panes, ⌘F search, ⌘K handoff, scroll + highlight | ✅ 880×700 default (resizable, Esc clears search then closes), 6 panes (no Connectors), Ctrl+F search, Ctrl+K handoff | ◐ single 440px modal, subset of controls, no search, no panes |
 | Appearance system/light/dark + accent choice | ✅ follows system accent option | ✅ follows Windows accent option | ✅ follows GNOME scheme/accent when available (other desktops: light unless set); accent defaults to blue, system accent is opt-in |
 | Global interface style (glass vs solid everywhere) | ✅ Liquid Glass / Solid setting | ◐ experimental "tinted search and menus" toggle only | ◐ translucent CSS on board cards only |
+| Look preset (Linear or Classic colors) | ✅ sets interface style, cards, tint, accent, and density together; each can still be changed | ❌ | ❌ |
 | Card glass/solid style | ✅ own setting, real glass effect | ◐ "Acrylic" label over a translucent brush in dark mode only; light cards opaque white (no AcrylicBrush used) | ◐ Display menu picker; board cards only, Home blocks stay solid |
 | Per-project theme editor (≤3 colors, Auto/Light/Dark, intensity, grain) | ✅ Arc-style dot field, live preview, saves on close | ✅ same editor; swatch pages unlabelled | ✅ same editor incl. live preview |
 | Theme tint scope (window+sidebar / sidebar only / off) | ✅ | ✅ | ❌ no setting; theme always tints window, sidebar, and page |
@@ -210,6 +214,7 @@ Headline gaps:
 | Export one project | ✅ Project menu | ✅ Project menu | ✅ Project menu |
 | Import with Merge / Replace All | ✅ mode alert, summary alert | ✅ mode dialog, summary dialog | ✅ confirm dialog (merge default); Replace writes a safety backup first; summary in a generic message dialog |
 | Import older export versions (v1–13) | ✅ same core importer | ✅ | ✅ |
+| Import a Linear workspace CSV, each issue into its own project | ✅ File › Import… takes the `.csv` and shows the counts first | ❌ CLI (`import-linear`) | ❌ CLI (`import-linear`) |
 | Automatic daily backup, keep newest 14, Back Up Now | ✅ launch check + Data pane | ✅ hourly timer + Data pane button | ◐ startup/hourly check, keeps 14 (pre-import backups count, and one skips that day's automatic backup); no Back Up Now, no on/off setting |
 | Open data file / backups folder in file manager | ✅ "Show in Finder" | ✅ Explorer select/open | ❌ store path shown, no open action |
 

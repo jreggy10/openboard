@@ -292,6 +292,7 @@ private struct CardSurface: ViewModifier {
     let style: SurfaceStyle
     let isSelected: Bool
     let isHovered: Bool
+    @Environment(\.look) private var look
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Board.cardCorner, style: .continuous)
@@ -300,12 +301,12 @@ private struct CardSurface: ViewModifier {
             content
                 .background(
                     shape
-                        .fill(Color(nsColor: .controlBackgroundColor))
+                        .fill(look.surface)
                         .shadow(color: .black.opacity(isHovered ? 0.10 : 0.04), radius: isHovered ? 4 : 1, y: 1)
                 )
                 .overlay(
                     shape.strokeBorder(
-                        isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator.opacity(isHovered ? 1 : 0.7)),
+                        isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(look.hairline.opacity(isHovered || look == .linear ? 1 : 0.7)),
                         lineWidth: isSelected ? 1.5 : 1
                     )
                 )

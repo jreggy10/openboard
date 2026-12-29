@@ -153,10 +153,15 @@ private struct WindowBackground: View {
     let model: AppModel
     @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.look) private var look
 
     var body: some View {
         ZStack {
-            SidebarMaterial()
+            if look == .linear && tint == .off {
+                LinearPalette.window
+            } else {
+                SidebarMaterial()
+            }
             if tint != .off {
                 PagerBackground(model: model, isWash: false)
             }
@@ -174,6 +179,7 @@ private struct PageCard: View {
     @Bindable var model: AppModel
     let inset: CGFloat
     let cornerRadius: Double
+    @Environment(\.look) private var look
     @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
 
     var body: some View {
@@ -203,6 +209,10 @@ private struct PageCard: View {
             if let project = model.selectedProject {
                 ProjectView(model: model, project: project)
             }
+        case .allIssues:
+            AllIssuesView(model: model)
+        case .allProjects:
+            AllProjectsView(model: model)
         case .home, nil:
             HomeView(model: model)
         }
@@ -210,7 +220,7 @@ private struct PageCard: View {
 
     private var cardFill: some View {
         ZStack {
-            Color(nsColor: .windowBackgroundColor)
+            look == .linear ? LinearPalette.page : Color(nsColor: .windowBackgroundColor)
             if tint == .window {
                 PagerBackground(model: model, isWash: true)
             }

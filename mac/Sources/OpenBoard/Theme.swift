@@ -21,6 +21,47 @@ enum Palette {
     }
 }
 
+/// The neutral colors of the Linear look (Settings > Appearance > Look): a flat window with the page a
+/// shade apart, thin lines, no tint. The one place the app sets its own grays instead of the system's.
+enum LinearPalette {
+    static let window = dynamic(light: 0xF5F5F7, dark: 0x0D0E10)
+    static let page = dynamic(light: 0xFFFFFF, dark: 0x141517)
+    static let surface = dynamic(light: 0xFFFFFF, dark: 0x1C1D20)
+    static let hairline = dynamic(light: 0xE4E5E9, dark: 0x2A2B30)
+    static let rowHover = dynamic(light: 0xF3F4F6, dark: 0x1B1C1F)
+    static let groupHeader = dynamic(light: 0xF7F7F9, dark: 0x1A1B1E)
+
+    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+        func color(_ hex: UInt32) -> NSColor {
+            NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                    blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        }
+        let (light, dark) = (color(light), color(dark))
+        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light })
+    }
+}
+
+extension AppLook {
+    /// What cards and controls sit on.
+    var surface: Color { self == .linear ? LinearPalette.surface : Color(nsColor: .controlBackgroundColor) }
+    var hairline: Color { self == .linear ? LinearPalette.hairline : Color(nsColor: .separatorColor) }
+    /// Behind a list's group titles.
+    var groupHeader: Color { self == .linear ? LinearPalette.groupHeader : Color.primary.opacity(0.04) }
+    var rowHover: Color { self == .linear ? LinearPalette.rowHover : Color.primary.opacity(0.05) }
+}
+
+private struct LookKey: EnvironmentKey {
+    static let defaultValue = AppLook.linear
+}
+
+extension EnvironmentValues {
+    /// Settings > Appearance > Look, set once per window (`Themed`).
+    var look: AppLook {
+        get { self[LookKey.self] }
+        set { self[LookKey.self] = newValue }
+    }
+}
+
 enum ProjectIcons {
     /// Filled symbols for the Icon tab of `IconPicker`. Older projects may use outline names; any SF
     /// Symbol name still shows.
@@ -290,6 +331,7 @@ private struct GlassSurface<S: InsettableShape>: ViewModifier {
     /// `nil` follows Settings > Appearance > Interface style.
     let style: SurfaceStyle?
     @AppStorage(SettingKey.interfaceStyle) private var interfaceStyle: SurfaceStyle = .glass
+    @Environment(\.look) private var look
 
     func body(content: Content) -> some View {
         switch style ?? interfaceStyle {
@@ -303,8 +345,8 @@ private struct GlassSurface<S: InsettableShape>: ViewModifier {
             // The hairline is the rim of a second fill, not a stroke: a cached window image
             // (`tools/snap.sh`) draws a stroked capsule's curves fainter than its straight runs.
             content
-                .background(shape.inset(by: 1).fill(Color(nsColor: .controlBackgroundColor)))
-                .background(shape.fill(.separator))
+                .background(shape.inset(by: 1).fill(look.surface))
+                .background(shape.fill(look.hairline))
                 .overlay {
                     if isPressed { shape.fill(Color.primary.opacity(0.08)) }
                 }
@@ -380,7 +422,7 @@ struct GlassTabs<Value: Hashable>: View {
                         .frame(height: 22)
                         .background {
                             if isSelected {
-                                Capsule().fill(Color.accentColor).matchedGeometryEffect(id: "thumb", in: thumb)
+                                Capsule().fill(.tint).matchedGeometryEffect(id: "thumb", in: thumb)
                             }
                         }
                         .contentShape(Capsule())

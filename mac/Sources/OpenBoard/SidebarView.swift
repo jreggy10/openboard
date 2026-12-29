@@ -8,6 +8,7 @@ import SwiftUI
 struct SidebarView: View {
     @Bindable var model: AppModel
     @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
+    @AppStorage(SettingKey.sidebarStyle) private var style: SidebarStyle = .linear
     @Environment(\.colorScheme) private var systemScheme
 
     /// A project's light or dark mode, once its page leads.
@@ -18,8 +19,12 @@ struct SidebarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            PagerPages(model: model)
-            SpaceBar(model: model)
+            if style == .linear {
+                LinearSidebar(model: model)
+            } else {
+                PagerPages(model: model)
+                SpaceBar(model: model)
+            }
         }
         .environment(\.colorScheme, forcedScheme ?? systemScheme)
         .background(SwipeCatcher { event, inside in
@@ -43,7 +48,18 @@ struct SidebarView: View {
             .allowsWindowActivationEvents(true)
             .padding(.top, -4)
             .padding(.bottom, 2)
-            SearchButton { model.isSearching = true }
+            HStack(spacing: 6) {
+                SearchButton { model.isSearching = true }
+                if style == .linear {
+                    Button {
+                        model.beginNewTask()
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                    }
+                    .glassButton(circle: true)
+                    .help("New work item (⌘N)")
+                }
+            }
                 .focusEffectDisabled()
                 // The header is inset 16 points, the rows 10: reach out to the rows' edges.
                 .padding(.horizontal, -6)
@@ -262,6 +278,7 @@ struct SidebarRow: View {
     let isSelected: Bool
     let action: () -> Void
     @ViewState private var isHovered = false
+    @Environment(\.look) private var look
 
     /// A tap target with a button's accessibility, not a `Button`: a button brings its own keyboard
     /// focus view and focus ring, about 80 KB a row, and the sidebar rebuilds its rows on every
@@ -293,8 +310,10 @@ struct SidebarRow: View {
         .padding(.horizontal, 8)
         .frame(height: 28)
         .background {
-            // The selected row sits on glass, like the sidebar's other controls.
-            if isSelected {
+            // The selected row sits on glass, like the sidebar's other controls, or on a flat fill.
+            if isSelected && look == .linear {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.09))
+            } else if isSelected {
                 Color.clear.liquidGlass(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             } else {
                 RoundedRectangle(cornerRadius: 9, style: .continuous).fill(isHovered ? Color.primary.opacity(0.07) : .clear)

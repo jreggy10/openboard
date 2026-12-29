@@ -175,7 +175,8 @@ private struct GeneralSettings: View {
 }
 
 private struct SidebarSettings: View {
-    @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
+    @AppStorage(SettingKey.sidebarStyle) private var style: SidebarStyle = .linear
+    @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .off
     @AppStorage(SettingKey.swipeBetweenProjects) private var swipes = true
     @AppStorage(SettingKey.sidebarShowsPlanning) private var showsPlanning = true
     @AppStorage(SettingKey.sidebarAutoHides) private var autoHides = true
@@ -183,6 +184,10 @@ private struct SidebarSettings: View {
     var body: some View {
         Form {
             Section {
+                Picker(SettingEntry.sidebarStyle.title, selection: $style) {
+                    ForEach(SidebarStyle.allCases) { Text($0.title).tag($0) }
+                }
+                .settingAnchor(.sidebarStyle)
                 Toggle(SettingEntry.sidebarAutoHides.title, isOn: $autoHides)
                     .settingAnchor(.sidebarAutoHides)
                 Picker(SettingEntry.themeTint.title, selection: $tint) {
@@ -190,11 +195,13 @@ private struct SidebarSettings: View {
                 }
                 .settingAnchor(.themeTint)
                 Toggle(SettingEntry.swipeBetweenProjects.title, isOn: $swipes)
+                    .disabled(style == .linear)
                     .settingAnchor(.swipeBetweenProjects)
                 Toggle(SettingEntry.sidebarShowsPlanning.title, isOn: $showsPlanning)
+                    .disabled(style == .linear)
                     .settingAnchor(.sidebarShowsPlanning)
             } footer: {
-                Text("Each project has its own color, gradient, intensity, and grain in Project Settings. Pin tasks and modules to a project's page from their menus, and click a section title to fold it. Click a project's dot at the bottom of the sidebar, press ⌥⌘← or ⌥⌘→, or ⌃1 to ⌃9 to switch.")
+                Text("Each project has its own color, gradient, intensity, and grain in Project Settings. Pin tasks and modules to a project's page from their menus, and click a section title to fold it. Click a project in the sidebar (its dot at the bottom, one at a time), press ⌥⌘← or ⌥⌘→, or ⌃1 to ⌃9 to switch.")
                     .font(.caption)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -211,8 +218,16 @@ private struct AppearanceSettings: View {
     @AppStorage(SettingKey.interfaceStyle) private var interfaceStyle: SurfaceStyle = .glass
     @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
 
+    @AppStorage(SettingKey.look) private var look: AppLook = .linear
+
     var body: some View {
         Form {
+            Picker(SettingEntry.look.title, selection: Binding(get: { look }, set: { $0.apply(to: Launch.defaults) })) {
+                ForEach(AppLook.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .help("Also sets the accent color, interface style, cards, card density, and project theme")
+            .settingAnchor(.look)
             Picker(SettingEntry.appearance.title, selection: $appearance) {
                 ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
             }

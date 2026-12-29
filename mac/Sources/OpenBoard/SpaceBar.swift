@@ -42,7 +42,7 @@ struct SpaceBar: View {
 }
 
 /// A bare icon at either end of the bar, like Arc's: no glass behind it, brighter under the pointer.
-private struct BarButton: View {
+struct BarButton: View {
     let symbol: String
     let help: String
     let action: () -> Void
@@ -171,7 +171,7 @@ private struct SpaceIcon: View {
 }
 
 /// A project icon being dragged to a new place in the bar.
-private struct ProjectDrag: Codable, Transferable {
+struct ProjectDrag: Codable, Transferable {
     let id: String
 
     static var transferRepresentation: some TransferRepresentation {
