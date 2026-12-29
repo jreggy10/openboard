@@ -18,6 +18,9 @@ struct MarkdownEditor: NSViewRepresentable {
     var maxHeight: CGFloat?
     /// Called when the editor gains (true) or loses (false) the keyboard.
     var onFocusChange: (Bool) -> Void = { _ in }
+    /// Called when an image is pasted from the clipboard: receives a temporary PNG file URL and a
+    /// suggested filename, and returns the stored attachment `storage_key` on success.
+    var onPasteImage: ((URL, String) -> String?)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -218,6 +221,48 @@ final class MarkdownTextView: NSTextView {
         return accepted
     }
 
+    private static let pasteTimestamp: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter
+    }()
+
+    static func clipboardPNGData(from pasteboard: NSPasteboard) -> Data? {
+        if pasteboard.string(forType: .string) != nil { return nil }
+        if pasteboard.data(forType: .fileURL) != nil { return nil }
+        if let png = pasteboard.data(forType: .png) { return png }
+        if let tiff = pasteboard.data(forType: .tiff),
+           let rep = NSBitmapImageRep(data: tiff)
+        {
+            return rep.representation(using: .png, properties: [:])
+        }
+        return nil
+    }
+
+    override func paste(_ sender: Any?) {
+        if let onPasteImage = coordinator?.parent.onPasteImage,
+           let png = Self.clipboardPNGData(from: .general)
+        {
+            let filename = "pasted-image-\(Self.pasteTimestamp.string(from: .now)).png"
+            let tempURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("openboard-paste-\(UUID().uuidString).png")
+            defer { try? FileManager.default.removeItem(at: tempURL) }
+            do {
+                try png.write(to: tempURL, options: .atomic)
+                if let storageKey = onPasteImage(tempURL, filename) {
+                    insertText("![Pasted image](attachments/\(storageKey))", replacementRange: selectedRange())
+                }
+            } catch {
+                NSSound.beep()
+            }
+            return
+        }
+        super.paste(sender)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard isFocused, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
             return super.performKeyEquivalent(with: event)
@@ -313,7 +358,7 @@ final class MarkdownTextView: NSTextView {
             let symbol = copiedBlock == index ? "checkmark" : "doc.on.doc"
             let configuration = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
                 .applying(.init(paletteColors: [copiedBlock == index ? .controlAccentColor : .secondaryLabelColor]))
-            if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Copy code")?.withSymbolConfiguration(configuration) {
+            if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: String(localized: "Copy code"))?.withSymbolConfiguration(configuration) {
                 let button = copyButtonRect(for: block.panel)
                 let size = image.size
                 image.draw(in: NSRect(x: button.midX - size.width / 2, y: button.midY - size.height / 2, width: size.width, height: size.height))

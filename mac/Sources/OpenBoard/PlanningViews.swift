@@ -3,7 +3,63 @@ import SwiftUI
 
 // MARK: Overview
 
+/// How the project is going, in the style chosen beside Edit Project, in Settings › Appearance, or in the
+/// View menu.
 struct OverviewView: View {
+    let model: AppModel
+    let project: Project
+    @AppStorage(SettingKey.overviewStyle) private var style: OverviewStyle = .standard
+
+    var body: some View {
+        if model.tasks.isEmpty && style != .cards {
+            ContentUnavailableView {
+                Label("Nothing Here Yet", systemImage: "square.grid.3x3")
+            } description: {
+                Text(project.notes.isEmpty ? String(localized: "Add the first work item, and this page shows how the project is going.") : project.notes)
+            } actions: {
+                Button("New Work Item") { model.beginNewTask() }
+                    .glassButton(prominent: true)
+            }
+        } else {
+            Group {
+                switch style {
+                case .tiles: OverviewTilesPage(model: model, project: project)
+                case .map: OverviewMapPage(model: model, project: project)
+                case .story: OverviewStoryPage(model: model, project: project)
+                case .cards: OverviewCardsPage(model: model, project: project)
+                }
+            }
+            .finishesTasks(model)
+        }
+    }
+}
+
+struct OverviewStyleMenu: View {
+    @AppStorage(SettingKey.overviewStyle) private var style: OverviewStyle = .standard
+    @AppStorage(SettingKey.homeShape) private var shape: HomeShape = .rounded
+
+    var body: some View {
+        Menu {
+            Picker("Overview", selection: $style) {
+                ForEach(OverviewStyle.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.inline)
+            if style == .map || style == .story {
+                Picker("Shapes", selection: $shape) {
+                    ForEach(HomeShape.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                .pickerStyle(.inline)
+            }
+        } label: {
+            Image(systemName: style.symbol)
+        }
+        .glassMenu(circle: true)
+        .help("Overview style")
+        .accessibilityLabel("Overview style: \(style.title)")
+    }
+}
+
+private struct OverviewCardsPage: View {
     let model: AppModel
     let project: Project
 
@@ -35,10 +91,10 @@ struct OverviewView: View {
                 stats
                 statusBreakdown
                 HStack(alignment: .top, spacing: 16) {
-                    TaskListCard(model: model, title: "Due soon", symbol: "calendar", tasks: Array(dueSoon.prefix(8)),
-                                 empty: "Nothing due in the next 7 days.")
-                    TaskListCard(model: model, title: "Recently completed", symbol: "checkmark.circle",
-                                 tasks: Array(recentlyDone.prefix(8)), empty: "Nothing finished yet.")
+                    TaskListCard(model: model, title: String(localized: "Due soon"), symbol: "calendar", tasks: Array(dueSoon.prefix(8)),
+                                 empty: String(localized: "Nothing due in the next 7 days."))
+                    TaskListCard(model: model, title: String(localized: "Recently completed"), symbol: "checkmark.circle",
+                                 tasks: Array(recentlyDone.prefix(8)), empty: String(localized: "Nothing finished yet."))
                 }
                 HStack(alignment: .top, spacing: 16) {
                     labelsCard
@@ -55,7 +111,7 @@ struct OverviewView: View {
             ProjectTile(icon: project.icon, size: 48)
             VStack(alignment: .leading, spacing: 4) {
                 Text(project.name).font(.title2.weight(.semibold))
-                Text(project.notes.isEmpty ? "No description yet." : project.notes)
+                Text(project.notes.isEmpty ? String(localized: "No description yet.") : project.notes)
                     .foregroundStyle(.secondary)
             }
         }
@@ -63,16 +119,16 @@ struct OverviewView: View {
 
     private var stats: some View {
         HStack(spacing: 12) {
-            StatTile(title: "Open", value: openTasks.count, symbol: "circle", tint: .secondary)
-            StatTile(title: "In progress", value: model.tasks.filter { $0.status == .doing }.count,
+            StatTile(title: String(localized: "Open (count)", defaultValue: "Open"), value: openTasks.count, symbol: "circle", tint: .secondary)
+            StatTile(title: String(localized: "In progress"), value: model.tasks.filter { $0.status == .doing }.count,
                      symbol: "circle.lefthalf.filled", tint: .orange)
-            StatTile(title: "Overdue", value: overdue.count, symbol: "exclamationmark.circle", tint: .red)
-            StatTile(title: "Done", value: model.tasks.count - openTasks.count, symbol: "checkmark.circle.fill", tint: .green)
+            StatTile(title: String(localized: "Overdue"), value: overdue.count, symbol: "exclamationmark.circle", tint: .red)
+            StatTile(title: String(localized: "Done"), value: model.tasks.count - openTasks.count, symbol: "checkmark.circle.fill", tint: .green)
         }
     }
 
     private var statusBreakdown: some View {
-        Card(title: "Progress", symbol: "chart.bar") {
+        Card(title: String(localized: "Progress"), symbol: "chart.bar") {
             let total = max(model.tasks.count, 1)
             let statuses: [TaskStatus] = [.done, .doing, .todo, .backlog]
             VStack(alignment: .leading, spacing: 10) {
@@ -108,9 +164,9 @@ struct OverviewView: View {
     }
 
     private var labelsCard: some View {
-        Card(title: "Labels", symbol: "tag") {
+        Card(title: String(localized: "Labels"), symbol: "tag") {
             if model.labels.isEmpty {
-                EmptyLine(text: "No labels yet.", action: "Add Labels…") { model.projectBeingEdited = project }
+                EmptyLine(text: String(localized: "No labels yet."), action: String(localized: "Add Labels…")) { model.projectBeingEdited = project }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(model.labels, id: \.id) { label in
@@ -137,9 +193,9 @@ struct OverviewView: View {
     }
 
     private var modulesCard: some View {
-        Card(title: "Modules", symbol: "shippingbox") {
+        Card(title: String(localized: "Modules"), symbol: "shippingbox") {
             if model.modules.isEmpty {
-                EmptyLine(text: "No modules yet.", action: "New Module…") { model.isCreatingModule = true }
+                EmptyLine(text: String(localized: "No modules yet."), action: String(localized: "New Module…")) { model.isCreatingModule = true }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(model.modules, id: \.id) { module in
@@ -402,7 +458,7 @@ private struct ModuleCard: View {
                 .glassMenu(circle: true)
                 .controlSize(.small)
             }
-            Text(module.description.isEmpty ? "No description." : module.description)
+            Text(module.description.isEmpty ? String(localized: "No description.") : module.description)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(2, reservesSpace: true)

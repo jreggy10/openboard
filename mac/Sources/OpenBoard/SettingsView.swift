@@ -74,7 +74,7 @@ struct SettingsView: View {
     /// The search field stays put above the panes; only the list under it scrolls.
     private var sidebar: some View {
         VStack(spacing: 0) {
-            SidebarSearchField(placeholder: "Search", text: $query, focusRequest: searchFocusRequest) {
+            SidebarSearchField(placeholder: String(localized: "Search"), text: $query, focusRequest: searchFocusRequest) {
                 selection = results.first?.id
             }
             .padding(.horizontal, 10)
@@ -152,9 +152,24 @@ private struct GeneralSettings: View {
     @AppStorage(SettingKey.launchPage) private var launchPage: LaunchPage = .lastProject
     @AppStorage(SettingKey.newTaskPosition) private var newTaskPosition: NewTaskPosition = .bottom
     @AppStorage(SettingKey.confirmDeletes) private var confirmDeletes = true
+    @ViewState private var language = Launch.language.chosen
+    /// The choice when the pane opened, so the note about reopening shows only after a change.
+    @ViewState private var languageBefore = Launch.language.chosen
 
     var body: some View {
         Form {
+            Picker(selection: $language) {
+                Text("System").tag(AppLanguage.system)
+                Divider()
+                ForEach(Launch.language.available, id: \.self) { Text(verbatim: AppLanguage.name(of: $0)).tag($0) }
+            } label: {
+                Text(SettingEntry.language.title)
+                if language != languageBefore {
+                    Text("Changes the next time OpenBoard opens.")
+                }
+            }
+            .onChange(of: language) { Launch.language.chosen = language }
+            .settingAnchor(.language)
             Picker(SettingEntry.launchPage.title, selection: $launchPage) {
                 ForEach(LaunchPage.allCases) { Text($0.title).tag($0) }
             }
@@ -217,6 +232,9 @@ private struct AppearanceSettings: View {
     @AppStorage(SettingKey.accent) private var accent: AccentChoice = .blue
     @AppStorage(SettingKey.interfaceStyle) private var interfaceStyle: SurfaceStyle = .glass
     @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
+    @AppStorage(SettingKey.homeStyle) private var homeStyle: HomeStyle = .standard
+    @AppStorage(SettingKey.homeShape) private var homeShape: HomeShape = .rounded
+    @AppStorage(SettingKey.overviewStyle) private var overviewStyle: OverviewStyle = .standard
 
     @AppStorage(SettingKey.look) private var look: AppLook = .linear
 
@@ -254,7 +272,7 @@ private struct AppearanceSettings: View {
                                 }
                         }
                         .buttonStyle(.plain)
-                        .help(choice == .system ? "Use the system accent color" : choice.title)
+                        .help(choice == .system ? String(localized: "Use the system accent color") : choice.title)
                     }
                 }
             }
@@ -264,6 +282,21 @@ private struct AppearanceSettings: View {
             }
             .pickerStyle(.segmented)
             .settingAnchor(.interfaceStyle)
+            Picker(SettingEntry.homeStyle.title, selection: $homeStyle) {
+                ForEach(HomeStyle.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .settingAnchor(.homeStyle)
+            Picker(SettingEntry.overviewStyle.title, selection: $overviewStyle) {
+                ForEach(OverviewStyle.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .settingAnchor(.overviewStyle)
+            Picker(SettingEntry.homeShape.title, selection: $homeShape) {
+                ForEach(HomeShape.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .settingAnchor(.homeShape)
             Picker(SettingEntry.density.title, selection: $density) {
                 ForEach(CardDensity.allCases) { Text($0.title).tag($0) }
             }
@@ -459,6 +492,7 @@ private struct BoardSettings: View {
 private struct DataSettings: View {
     let model: AppModel?
     @AppStorage(SettingKey.automaticBackups) private var automaticBackups = true
+    @AppStorage(SettingKey.backUpAttachments) private var backUpAttachments = true
     @AppStorage(SettingKey.lastBackupAt) private var lastBackupAt: Double = 0
 
     var body: some View {
@@ -483,6 +517,20 @@ private struct DataSettings: View {
                 Section {
                     Toggle(SettingEntry.automaticBackups.title, isOn: $automaticBackups)
                         .settingAnchor(.automaticBackups)
+                    LabeledContent {
+                        Toggle(SettingEntry.backUpAttachments.title, isOn: $backUpAttachments)
+                            .labelsHidden()
+                            // As the form draws its own rows' toggles.
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                            .accessibilityHint(Self.attachmentsTip)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(SettingEntry.backUpAttachments.title)
+                            InfoTip(text: Self.attachmentsTip)
+                        }
+                    }
+                    .settingAnchor(.backUpAttachments)
                     LabeledContent(SettingEntry.lastBackup.title, value: lastBackupText)
                         .settingAnchor(.lastBackup)
                     HStack {
@@ -516,8 +564,51 @@ private struct DataSettings: View {
         .formStyle(.grouped)
     }
 
+    private static let attachmentsTip = String(localized: """
+        Also copies your attached files to the Backups folder, so importing a backup brings back files you \
+        deleted. The copy of a deleted file is kept until the last backup that includes it is removed.
+        """)
+
     private var lastBackupText: String {
-        guard lastBackupAt > 0 else { return "Never" }
+        guard lastBackupAt > 0 else { return String(localized: "Never") }
         return Date(timeIntervalSince1970: lastBackupAt).formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+/// An ⓘ that explains a setting when the pointer rests on it, or at once on a click. Not `.help`: in a
+/// form row's label macOS never shows that tooltip.
+private struct InfoTip: View {
+    let text: String
+    @ViewState private var isHovered = false
+    @ViewState private var isShown = false
+    /// A click during this visit of the pointer decides; the pointer resting there no longer opens it.
+    @ViewState private var wasClicked = false
+
+    var body: some View {
+        Button {
+            wasClicked = true
+            isShown.toggle()
+        } label: {
+            Image(systemName: "info.circle")
+                .foregroundStyle(.secondary)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("More information")
+        .onHover { isHovered = $0 }
+        .task(id: isHovered) {
+            if isHovered {
+                try? await Task.sleep(for: .milliseconds(300))
+                if Task.isCancelled || wasClicked { return }
+            }
+            wasClicked = false
+            isShown = isHovered
+        }
+        .appKitPopover(isPresented: $isShown, arrowEdge: .bottom, fades: true) {
+            Text(text)
+                .frame(width: 280, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(12)
+        }
     }
 }

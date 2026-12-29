@@ -15,12 +15,21 @@ struct TaskPanel: View {
         case history = "History"
     }
 
-    static let width: CGFloat = 330
+    static let defaultWidth = 330.0
+    static let minWidth = 300.0
+    /// The page keeps at least this much beside the panel, so the board never disappears behind it.
+    static let minPageWidth = 400.0
+
+    /// How wide the panel can be dragged (by its left edge) when `room` is the window's width less the
+    /// sidebar and the page frame.
+    static func widths(room: Double) -> ClosedRange<Double> {
+        minWidth...max(minWidth, room - minPageWidth)
+    }
 
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                GlassTabs(selection: $tab, options: Tab.allCases.map { ($0, $0.rawValue) })
+                GlassTabs(selection: $tab, options: Tab.allCases.map { ($0, $0 == .details ? String(localized: "Details") : String(localized: "History")) })
                 Button {
                     model.openInSheet(task)
                 } label: {
@@ -57,10 +66,11 @@ struct TaskPanel: View {
                 TaskHistoryView(model: model, task: task)
             }
         }
-        .frame(width: Self.width)
         .frame(maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, model.spaceScheme(tint: tint) ?? systemScheme)
         .onExitCommand { model.selectedTaskID = nil }
+        // Rename from Home or Overview edits the title here.
+        .onChange(of: model.panelTitleTaskID, initial: true) { if model.panelTitleTaskID != nil { tab = .details } }
         #if TEST_TOOLS
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("OpenBoardTestSelectHistoryTab"))) { _ in
             tab = .history
@@ -73,10 +83,15 @@ struct TaskDetailView: View {
     let model: AppModel
     let task: TaskItem
     @ViewState private var draft: TaskItem
+    /// The title when typing in it began: what Escape puts back.
+    @ViewState private var titleBeforeTyping: String?
     /// Title, notes, and commit ID save when you pause, press Return, click ✓, or leave the field, not per key.
     @ViewState private var pendingTextSave: Task<Void, Never>?
     /// How long typing must pause before text fields save on their own.
     private static let typingPause = Duration.seconds(2)
+    /// The panel's visible height and the notes editor's top within it, so the notes reach the bottom.
+    @ViewState private var visibleHeight: CGFloat = 0
+    @ViewState private var notesTop: CGFloat = 0
 
     init(model: AppModel, task: TaskItem) {
         self.model = model
@@ -96,10 +111,15 @@ struct TaskDetailView: View {
         ScrollViewReader { proxy in
             details
                 .onChange(of: task.id) { proxy.scrollTo(Self.top, anchor: .top) }
+                // Rename selects the title: it shows, even with the panel scrolled down to the notes.
+                .onChange(of: model.panelTitleTaskID) { if model.panelTitleTaskID != nil { proxy.scrollTo(Self.top, anchor: .top) } }
         }
     }
 
     private static let top = "top"
+    nonisolated private static let content = "TaskDetailContent"
+    /// The room under the notes editor's top, less its group's and the page's bottom padding.
+    private var notesRoom: CGFloat { floor(visibleHeight - notesTop - 24) }
     private static let titleFont = NSFont.systemFont(
         ofSize: NSFont.preferredFont(forTextStyle: .title3).pointSize, weight: .semibold
     )
@@ -112,10 +132,23 @@ struct TaskDetailView: View {
                         breadcrumb
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             PlainTextField(
-                                placeholder: "Title", text: $draft.title, font: Self.titleFont, wraps: true,
-                                onSubmit: saveText, onEndEditing: saveText
+                                placeholder: String(localized: "Title"), text: $draft.title, font: Self.titleFont, wraps: true,
+                                selectsAll: model.panelTitleTaskID == task.id,
+                                onSubmit: saveTitle,
+                                // Like Escape in a rename on the board, Escape puts back the title from before the
+                                // typing, even saved after a pause. With nothing to put back it closes the panel.
+                                onCancel: isTitleUnchanged ? nil : {
+                                    draft.title = titleBeforeTyping ?? task.title
+                                    saveText()
+                                },
+                                onBeginEditing: { titleBeforeTyping = task.title },
+                                onEndEditing: {
+                                    titleBeforeTyping = nil
+                                    saveText()
+                                },
+                                onSelectAll: { model.panelTitleTaskID = nil }
                             )
-                            if isTitleUnsaved { SaveTextButton(action: saveText) }
+                            if isTitleUnsaved { SaveTextButton(action: saveTitle) }
                         }
                     }
                     .padding(12)
@@ -123,8 +156,8 @@ struct TaskDetailView: View {
 
                 GlassGroup {
                     VStack(spacing: 0) {
-                        PropertyRow("Status", symbol: "circle.dashed") {
-                            GlassPicker("Status", selection: laneSelection) {
+                        PropertyRow(String(localized: "Status"), symbol: "circle.dashed") {
+                            GlassPicker(String(localized: "Status"), selection: laneSelection) {
                                 ForEach(lanes, id: \.id) { lane in
                                     Label(lane.name, systemImage: lane.status.symbol).tag(lane.id)
                                 }
@@ -134,8 +167,8 @@ struct TaskDetailView: View {
                                 }
                             }
                         }
-                        PropertyRow("Type", symbol: "square.grid.2x2") {
-                            GlassPicker("Type", selection: $draft.kind) {
+                        PropertyRow(String(localized: "Type"), symbol: "square.grid.2x2") {
+                            GlassPicker(String(localized: "Type"), selection: $draft.kind) {
                                 ForEach(TaskKind.all, id: \.self) { kind in
                                     Label(kind.title, systemImage: kind.symbol).tag(kind)
                                 }
@@ -143,28 +176,28 @@ struct TaskDetailView: View {
                                 Label(draft.kind.title, systemImage: draft.kind.symbol)
                             }
                         }
-                        PropertyRow("Priority", symbol: "cellularbars") {
-                            GlassPicker("Priority", selection: $draft.priority) {
+                        PropertyRow(String(localized: "Priority"), symbol: "cellularbars") {
+                            GlassPicker(String(localized: "Priority"), selection: $draft.priority) {
                                 ForEach(Priority.all, id: \.self) { Text($0.title).tag($0) }
                             } current: {
                                 Text(draft.priority.title)
                             }
                         }
-                        PropertyRow("Labels", symbol: "tag", wraps: true) { labelEditor }
-                        PropertyRow("Due date", symbol: "calendar") {
+                        PropertyRow(String(localized: "Labels"), symbol: "tag", wraps: true) { labelEditor }
+                        PropertyRow(String(localized: "Due date"), symbol: "calendar") {
                             GlassDatePicker(day: $draft.dueDate)
                         }
-                        PropertyRow("Module", symbol: "shippingbox", isLast: task.agent.isEmpty) {
+                        PropertyRow(String(localized: "Module"), symbol: "shippingbox", isLast: task.agent.isEmpty) {
                             let modules = model.modules(forProject: task.projectId)
-                            GlassPicker("Module", selection: $draft.moduleId) {
+                            GlassPicker(String(localized: "Module"), selection: $draft.moduleId) {
                                 Text("None").tag(String?.none)
                                 ForEach(modules, id: \.id) { Text($0.name).tag(Optional($0.id)) }
                             } current: {
-                                Text(modules.first { $0.id == draft.moduleId }?.name ?? "None")
+                                Text(modules.first { $0.id == draft.moduleId }?.name ?? String(localized: "None"))
                             }
                         }
                         if !task.agent.isEmpty {
-                            PropertyRow("Agent", symbol: task.agentSession.symbol, isLast: true) { agentControl }
+                            PropertyRow(String(localized: "Agent"), symbol: task.agentSession.symbol, isLast: true) { agentControl }
                         }
                     }
                 }
@@ -188,6 +221,8 @@ struct TaskDetailView: View {
                     }
                 }
 
+                TaskAttachmentsSection(model: model, task: task)
+
                 GlassGroup {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
@@ -198,9 +233,19 @@ struct TaskDetailView: View {
                         }
                         .frame(minHeight: 24)
                         // Live Preview: the line being edited shows its Markdown, the rest shows formatted.
-                        MarkdownEditor(text: $draft.notes, placeholder: "Add notes…", minHeight: 150, maxHeight: 360) { isFocused in
-                            if !isFocused { saveText() }
-                        }
+                        // They grow with their text down to the panel's bottom, then scroll inside; with less
+                        // room than 150 pt they keep 150 pt and the panel scrolls instead.
+                        MarkdownEditor(
+                            text: $draft.notes,
+                            placeholder: String(localized: "Add notes…"),
+                            minHeight: 150,
+                            maxHeight: max(150, notesRoom),
+                            onFocusChange: { isFocused in if !isFocused { saveText() } },
+                            onPasteImage: { tempURL, filename in
+                                model.attachFile(at: tempURL, to: task.id, filename: filename)?.storageKey
+                            }
+                        )
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.content)).minY } action: { notesTop = $0 }
                     }
                     .padding(12)
                 }
@@ -208,8 +253,10 @@ struct TaskDetailView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
             .id(Self.top)
+            .coordinateSpace(.named(Self.content))
         }
         .scrollIndicators(.never)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
         // Menus, switches, and dates save at once (with any typing so far); typing saves after a pause.
         .onChange(of: draft) {
             var others = draft
@@ -225,6 +272,8 @@ struct TaskDetailView: View {
             // Another work item selected: save this one's typing, then show the new one.
             if old.id != new.id {
                 saveText(from: old)
+                // What Escape puts back belongs to the item it was typed in.
+                titleBeforeTyping = nil
                 // Stop editing the title, so typing doesn't carry on into the next item's.
                 if let window = NSApp.keyWindow, (window.firstResponder as? NSTextView)?.isFieldEditor == true {
                     window.makeFirstResponder(nil)
@@ -252,10 +301,16 @@ struct TaskDetailView: View {
             .glassMenu()
             .help("Held by \(task.agent). Release it so another agent can claim it.")
         } else {
-            Text(task.agentSession == .idle ? "\(task.agent) · Idle" : task.agent)
+            Text(task.agentSession == .idle ? String(localized: "\(task.agent) · Idle") : task.agent)
                 .foregroundStyle(.secondary)
                 .help("Last held by \(task.agent)")
         }
+    }
+
+    /// Nothing for Escape to put back in the title; spaces at the ends don't count, as the store trims them.
+    private var isTitleUnchanged: Bool {
+        draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            == (titleBeforeTyping ?? task.title).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The store trims titles, so a trailing space being typed isn't an unsaved change.
@@ -274,6 +329,12 @@ struct TaskDetailView: View {
 
     private func saveText() {
         saveText(from: task)
+    }
+
+    /// Return or ✓ in the title: saved, so Escape no longer puts back the title from before.
+    private func saveTitle() {
+        saveText()
+        if titleBeforeTyping != nil { titleBeforeTyping = draft.title }
     }
 
     /// `base` is the task the draft was made from: `task`, except just after another one was selected.
@@ -408,12 +469,32 @@ private struct ChangeRow: View {
         case "agent": "sparkles"
         case "deleted": "trash"
         case "links": "link"
+        case "attachments": "paperclip"
         default: "pencil"
         }
     }
 
     private var title: String {
-        change.field == "created" ? "Created" : change.field.prefix(1).uppercased() + change.field.dropFirst()
+        switch change.field {
+        case "created": String(localized: "Created")
+        case "title": String(localized: "Title")
+        case "notes": String(localized: "Notes")
+        case "status": String(localized: "Status")
+        case "type": String(localized: "Type")
+        case "priority": String(localized: "Priority")
+        case "due date": String(localized: "Due date")
+        case "commit date": String(localized: "Commit date")
+        case "commit ID": String(localized: "Commit ID")
+        case "module": String(localized: "Module")
+        case "labels": String(localized: "Labels")
+        case "archived": String(localized: "Archived")
+        case "restored": String(localized: "Restored")
+        case "agent": String(localized: "Agent")
+        case "deleted": String(localized: "Deleted")
+        case "links": String(localized: "Links")
+        case "attachments": String(localized: "Attachments")
+        default: change.field.prefix(1).uppercased() + change.field.dropFirst()
+        }
     }
 
     var body: some View {
@@ -475,10 +556,10 @@ private struct ChangeRow: View {
     private var source: String? {
         let who = change.actor.isEmpty ? nil : change.actor
         let outcome: String? = switch change.outcome {
-        case "applied": "synced"
-        case "older": "not applied: a newer edit won"
-        case "refused": "refused"
-        case "renumbered": "renumbered"
+        case "applied": String(localized: "synced")
+        case "older": String(localized: "not applied: a newer edit won")
+        case "refused": String(localized: "refused")
+        case "renumbered": String(localized: "renumbered")
         default: nil
         }
         let parts = [who, outcome].compactMap(\.self)
@@ -486,7 +567,7 @@ private struct ChangeRow: View {
     }
 
     private func value(_ text: String, isOld: Bool) -> some View {
-        Text(text.isEmpty ? "None" : (change.field == "commit ID" ? CommitIDPresentation.short(text) : text))
+        Text(text.isEmpty ? String(localized: "None") : (change.field == "commit ID" ? CommitIDPresentation.short(text) : text))
             .contextMenu {
                 if change.field == "commit ID", !text.isEmpty {
                     Button("Copy Full Commit ID") { CommitIDPresentation.copy(text) }
@@ -545,10 +626,10 @@ private struct LinkRow: View {
 
     private var badge: String {
         switch (link.kind, outgoing) {
-        case (.blocks, true): "Blocks"
-        case (.blocks, false): "Blocked by"
-        case (.relates, _): "Relates to"
-        case (.evidence, _): "Evidence"
+        case (.blocks, true): String(localized: "Blocks")
+        case (.blocks, false): String(localized: "Blocked by")
+        case (.relates, _): String(localized: "Relates to")
+        case (.evidence, _): String(localized: "Evidence")
         }
     }
 
@@ -739,7 +820,7 @@ private struct OutsideLinkChips: View {
                         if let url = URL(string: link.url), !link.url.isEmpty { NSWorkspace.shared.open(url) }
                     } label: {
                         Label {
-                            Text("\(link.connector) \(link.outsideId)")
+                            Text(verbatim: "\(link.connector) \(link.outsideId)")
                                 .lineLimit(1)
                         } icon: {
                             Image(systemName: link.url.isEmpty ? "link" : "arrow.up.right.square")
@@ -748,7 +829,7 @@ private struct OutsideLinkChips: View {
                     .glassButton()
                     .controlSize(.small)
                     .disabled(link.url.isEmpty)
-                    .help(link.url.isEmpty ? "Tied by \(link.connector)" : link.url)
+                    .help(link.url.isEmpty ? String(localized: "Tied by \(link.connector)") : link.url)
                     .contextMenu {
                         Button("Copy \(link.outsideId)") {
                             NSPasteboard.general.clearContents()

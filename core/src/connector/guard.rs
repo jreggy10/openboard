@@ -12,13 +12,14 @@ use crate::error::CoreError;
 fn needs(tool: &str) -> Option<Permission> {
     Some(match tool {
         "list_projects" | "list_tasks" | "get_task" | "search_tasks" | "get_history" | "list_connections"
-        | "export_data" => Permission::Read,
+        | "list_attachments" | "list_time" | "export_data" => Permission::Read,
         "create_task" | "create_tasks" | "update_task" | "claim_task" | "release_task" | "archive_task"
-        | "restore_task" | "link_task" | "unlink_task" | "restore_change" => Permission::WriteTasks,
+        | "restore_task" | "link_task" | "unlink_task" | "add_attachment" | "remove_attachment" | "restore_change"
+        | "log_time" | "start_timer" | "stop_timer" => Permission::WriteTasks,
         "connect_task" | "set_connection_state" | "disconnect_task" => Permission::Links,
         "create_project" | "update_project" | "create_lane" | "update_lane" | "create_label" | "update_label"
         | "create_module" | "update_module" => Permission::Create,
-        "delete_task" => Permission::Delete,
+        "delete_task" | "delete_time" => Permission::Delete,
         "import_data" | "discard_changes" => Permission::Apply,
         _ => return None,
     })
@@ -94,6 +95,8 @@ mod tests {
             error,
             "The GitHub Issues connector may not update task: it didn't ask for \"write-tasks\" when it was added."
         );
+        check_tool(&manifest, "list_time", &json!({})).unwrap();
+        assert!(check_tool(&manifest, "log_time", &json!({})).unwrap_err().to_string().contains("write-tasks"));
         assert!(check_tool(&manifest, "delete_task", &json!({})).is_err());
         assert!(check_tool(&manifest, "set_project_repository", &json!({})).is_err());
         check_tool(&manifest, "connector_state", &json!({ "connector": "GitHub" })).unwrap();
@@ -101,9 +104,25 @@ mod tests {
         check_changes(&manifest, "github").unwrap();
         assert!(check_changes(&manifest, "sync").is_err());
         assert!(check_apply(&manifest).is_err());
+        check_tool(&manifest, "list_attachments", &json!({})).unwrap();
+        let add_err = check_tool(&manifest, "add_attachment", &json!({})).unwrap_err().to_string();
+        assert_eq!(
+            add_err,
+            "The GitHub Issues connector may not add attachment: it didn't ask for \"write-tasks\" when it was added."
+        );
+        let remove_err = check_tool(&manifest, "remove_attachment", &json!({})).unwrap_err().to_string();
+        assert_eq!(
+            remove_err,
+            "The GitHub Issues connector may not remove attachment: it didn't ask for \"write-tasks\" when it was added."
+        );
         value["permissions"] = json!(["apply"]);
         let syncer = Manifest::parse(&value.to_string()).unwrap();
         check_apply(&syncer).unwrap();
         assert!(check_changes(&syncer, "").is_err());
+        assert!(check_tool(&syncer, "list_attachments", &json!({})).is_err());
+        value["permissions"] = json!(["write-tasks"]);
+        let writer = Manifest::parse(&value.to_string()).unwrap();
+        check_tool(&writer, "add_attachment", &json!({})).unwrap();
+        check_tool(&writer, "remove_attachment", &json!({})).unwrap();
     }
 }

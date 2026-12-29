@@ -8,6 +8,7 @@ use gtk4 as gtk;
 use openboard_core::{Priority, Project, TaskKind, TaskStatus, ThemeMode};
 
 use crate::icons;
+use crate::l10n::{Lang, lang, tr};
 
 thread_local! {
     /// Whether the app is drawn dark: color tokens are lighter then, like the Mac's system colors.
@@ -213,28 +214,173 @@ pub fn day_from_today(days: i32) -> String {
         .unwrap_or_default()
 }
 
+/// The last day of this week, by the person's region: Sunday where weeks start on Monday, Saturday
+/// where they start on Sunday.
+pub fn end_of_this_week() -> String {
+    glib::DateTime::now_local().ok().map(|now| end_of_week(&now, first_weekday())).unwrap_or_default()
+}
+
+/// The last day of the week that holds `date`, `YYYY-MM-DD`. `first_day` is the day weeks start on,
+/// numbered as glib numbers days: 1 is Monday, 7 is Sunday.
+pub fn end_of_week(date: &glib::DateTime, first_day: i32) -> String {
+    date.add_days((first_day - date.day_of_week() + 6).rem_euclid(7))
+        .and_then(|day| day.format("%Y-%m-%d"))
+        .map(|text| text.to_string())
+        .unwrap_or_default()
+}
+
+/// The day weeks start on in the region (`LC_TIME`), 1 Monday to 7 Sunday, read the way GTK's own
+/// calendar reads it. Monday where the C library can't say (glibc has it, musl doesn't).
+fn first_weekday() -> i32 {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        // `_NL_TIME_WEEK_1STDAY` and `_NL_TIME_FIRST_WEEKDAY` from glibc's <langinfo.h>.
+        const WEEK_1STDAY: i32 = 0x20066;
+        const FIRST_WEEKDAY: i32 = 0x20068;
+        unsafe extern "C" {
+            fn nl_langinfo(item: i32) -> *const std::ffi::c_char;
+        }
+        // SAFETY: both items exist in glibc. The first answer is a number in the pointer's place,
+        // read as the first four bytes, like glibc's union; the second is a string of at least one byte.
+        let (origin, first) = unsafe {
+            let origin = (nl_langinfo(WEEK_1STDAY) as usize).to_ne_bytes();
+            (u32::from_ne_bytes([origin[0], origin[1], origin[2], origin[3]]), *nl_langinfo(FIRST_WEEKDAY) as i32)
+        };
+        week_start(origin, first)
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    1
+}
+
+/// glibc counts `first` from `origin`, a date that is a Sunday (19971130) or a Monday (19971201):
+/// with a Sunday origin, 1 is Sunday and 2 is Monday.
+fn week_start(origin: u32, first: i32) -> i32 {
+    let shift = match origin {
+        19971130 => 6,
+        19971201 => 0,
+        _ => return 1,
+    };
+    if !(1..=7).contains(&first) {
+        return 1;
+    }
+    (first - 1 + shift) % 7 + 1
+}
+
 pub fn parse_day(day: &str) -> Option<glib::DateTime> {
     let mut parts = day.split('-').map(|part| part.parse::<i32>().ok());
     let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
     glib::DateTime::from_local(y, m, d, 0, 0, 0.0).ok()
 }
 
+/// Names of our own: the system's may be missing or follow another language (LC_TIME). Weekdays
+/// start from Monday, day 1 in GLib.
+const ENGLISH_MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+const ENGLISH_WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const PORTUGUESE_MONTHS: [&str; 12] = [
+    "janeiro",
+    "fevereiro",
+    "março",
+    "abril",
+    "maio",
+    "junho",
+    "julho",
+    "agosto",
+    "setembro",
+    "outubro",
+    "novembro",
+    "dezembro",
+];
+const PORTUGUESE_WEEKDAYS: [&str; 7] =
+    ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"];
+const UKRAINIAN_MONTHS: [(&str, &str); 12] = [
+    ("січня", "січ."),
+    ("лютого", "лют."),
+    ("березня", "бер."),
+    ("квітня", "квіт."),
+    ("травня", "трав."),
+    ("червня", "черв."),
+    ("липня", "лип."),
+    ("серпня", "серп."),
+    ("вересня", "вер."),
+    ("жовтня", "жовт."),
+    ("листопада", "лист."),
+    ("грудня", "груд."),
+];
+const UKRAINIAN_WEEKDAYS: [&str; 7] = ["понеділок", "вівторок", "середа", "четвер", "п’ятниця", "субота", "неділя"];
+const VIETNAMESE_WEEKDAYS: [&str; 7] = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"];
+
+/// "Nov 27", "27 de nov.", "27 лист.", or "27 thg 11".
+fn short_day(day: &glib::DateTime) -> String {
+    match lang() {
+        Lang::English => format!("{} {}", &ENGLISH_MONTHS[day.month() as usize - 1][..3], day.day_of_month()),
+        Lang::Portuguese => {
+            format!("{} de {}.", day.day_of_month(), &PORTUGUESE_MONTHS[day.month() as usize - 1][..3])
+        }
+        Lang::Ukrainian => format!("{} {}", day.day_of_month(), UKRAINIAN_MONTHS[day.month() as usize - 1].1),
+        Lang::Vietnamese => format!("{} thg {}", day.day_of_month(), day.month()),
+    }
+}
+
+/// "Friday, November 27, 2026", "sexta-feira, 27 de novembro de 2026", "п’ятниця, 27 листопада
+/// 2026 р.", or "Thứ Sáu, ngày 27 tháng 11 năm 2026".
+pub fn long_day(day: &glib::DateTime) -> String {
+    let weekday = day.day_of_week() as usize - 1;
+    match lang() {
+        Lang::English => {
+            let month = ENGLISH_MONTHS[day.month() as usize - 1];
+            format!("{}, {month} {}, {}", ENGLISH_WEEKDAYS[weekday], day.day_of_month(), day.year())
+        }
+        Lang::Portuguese => {
+            let month = PORTUGUESE_MONTHS[day.month() as usize - 1];
+            format!("{}, {} de {month} de {}", PORTUGUESE_WEEKDAYS[weekday], day.day_of_month(), day.year())
+        }
+        Lang::Ukrainian => {
+            let month = UKRAINIAN_MONTHS[day.month() as usize - 1].0;
+            format!("{}, {} {month} {} р.", UKRAINIAN_WEEKDAYS[weekday], day.day_of_month(), day.year())
+        }
+        Lang::Vietnamese => {
+            let weekday = VIETNAMESE_WEEKDAYS[weekday];
+            format!("{weekday}, ngày {} tháng {} năm {}", day.day_of_month(), day.month(), day.year())
+        }
+    }
+}
+
 /// "Today", "Tomorrow", or "Nov 27".
 pub fn due_text(day: &str) -> String {
     if day == today() {
-        return "Today".into();
+        return tr!("Today").into();
     }
     if day == day_from_today(1) {
-        return "Tomorrow".into();
+        return tr!("Tomorrow").into();
     }
-    parse_day(day).and_then(|d| d.format("%b %-d").ok()).map(|t| t.to_string()).unwrap_or_else(|| day.to_string())
+    parse_day(day).map(|day| short_day(&day)).unwrap_or_else(|| day.to_string())
 }
 
+/// "Nov 27, 2026 at 14:05", "27 de nov. de 2026 às 14:05", "27 лист. 2026 р. о 14:05", or
+/// "27 thg 11 năm 2026 lúc 14:05".
 pub fn stamp(millis: i64) -> String {
-    glib::DateTime::from_unix_local(millis / 1000)
-        .and_then(|d| d.format("%b %-d, %Y at %H:%M"))
-        .map(|t| t.to_string())
-        .unwrap_or_default()
+    let Ok(at) = glib::DateTime::from_unix_local(millis / 1000) else { return String::new() };
+    match lang() {
+        Lang::English => format!("{}, {} at {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute()),
+        Lang::Portuguese => {
+            format!("{} de {} às {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute())
+        }
+        Lang::Ukrainian => format!("{} {} р. о {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute()),
+        Lang::Vietnamese => format!("{} năm {} lúc {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute()),
+    }
 }
 
 // ---- widgets ----
@@ -524,20 +670,38 @@ pub fn glyph(g: Glyph, size: i32) -> gtk::DrawingArea {
 
 pub fn kind_title(kind: TaskKind) -> &'static str {
     match kind {
-        TaskKind::Task => "Task",
-        TaskKind::Feature => "Feature",
-        TaskKind::Improvement => "Improvement",
-        TaskKind::Bug => "Bug",
+        TaskKind::Task => tr!("Task"),
+        TaskKind::Feature => tr!("Feature"),
+        TaskKind::Improvement => tr!("Improvement"),
+        TaskKind::Bug => tr!("Bug"),
     }
 }
 
 pub fn prio_title(priority: Priority) -> &'static str {
     match priority {
-        Priority::Urgent => "Urgent",
-        Priority::High => "High",
-        Priority::Medium => "Medium",
-        Priority::Low => "Low",
-        Priority::NoPriority => "No priority",
+        Priority::Urgent => tr!("Urgent"),
+        Priority::High => tr!("High"),
+        Priority::Medium => tr!("Medium"),
+        Priority::Low => tr!("Low"),
+        Priority::NoPriority => tr!("No priority"),
+    }
+}
+
+/// The name shown for a color token; a token we don't know shows as it is stored.
+pub fn color_title(token: &str) -> &str {
+    match token {
+        "indigo" => tr!("Indigo"),
+        "blue" => tr!("Blue"),
+        "teal" => tr!("Teal"),
+        "green" => tr!("Green"),
+        "yellow" => tr!("Yellow"),
+        "orange" => tr!("Orange"),
+        "red" => tr!("Red"),
+        "pink" => tr!("Pink"),
+        "purple" => tr!("Purple"),
+        "gray" => tr!("Gray"),
+        "graphite" => tr!("Graphite"),
+        other => other,
     }
 }
 
@@ -937,6 +1101,38 @@ fn draw_icon(name: &str, cr: &cairo::Context) {
             poly(cr, &[(3.0, 6.0), (3.0, 13.0), (13.0, 13.0), (13.0, 6.0)]);
             poly(cr, &[(6.5, 9.0), (9.5, 9.0)]);
         }
+        "paperclip" => {
+            cr.new_sub_path();
+            cr.move_to(9.8, 4.5);
+            cr.line_to(9.8, 10.5);
+            cr.arc(8.0, 10.5, 1.8, 0.0, PI);
+            cr.line_to(6.2, 4.2);
+            cr.arc(8.8, 4.2, 2.6, PI, PI * 2.0);
+            cr.line_to(11.4, 10.8);
+            cr.arc(8.0, 10.8, 3.4, 0.0, PI);
+            cr.line_to(4.6, 6.5);
+        }
+        "file" => {
+            poly(cr, &[(4.0, 2.0), (9.5, 2.0), (12.5, 5.0), (12.5, 14.0), (4.0, 14.0)]);
+            cr.close_path();
+            poly(cr, &[(9.5, 2.0), (9.5, 5.0), (12.5, 5.0)]);
+        }
+        "folder" => {
+            poly(cr, &[(2.0, 4.0), (6.2, 4.0), (7.6, 5.8), (14.0, 5.8), (14.0, 13.0), (2.0, 13.0)]);
+            cr.close_path();
+        }
+        "external" => {
+            poly(cr, &[(7.5, 3.5), (3.0, 3.5), (3.0, 13.0), (12.5, 13.0), (12.5, 8.5)]);
+            poly(cr, &[(8.0, 8.0), (13.5, 2.5)]);
+            poly(cr, &[(9.5, 2.5), (13.5, 2.5), (13.5, 6.5)]);
+        }
+        "trash" => {
+            poly(cr, &[(3.0, 4.5), (13.0, 4.5)]);
+            poly(cr, &[(6.0, 4.5), (6.0, 2.8), (10.0, 2.8), (10.0, 4.5)]);
+            poly(cr, &[(4.4, 4.5), (5.0, 13.5), (11.0, 13.5), (11.6, 4.5)]);
+            poly(cr, &[(6.8, 7.0), (6.8, 11.2)]);
+            poly(cr, &[(9.2, 7.0), (9.2, 11.2)]);
+        }
         "clock" => {
             circle(cr, 8.0, 8.0, 5.8);
             poly(cr, &[(8.0, 4.8), (8.0, 8.0), (10.2, 9.4)]);
@@ -980,6 +1176,7 @@ fn draw_icon(name: &str, cr: &cairo::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::l10n::tests::{in_portuguese, in_ukrainian, in_vietnamese};
 
     #[test]
     fn colors_parse_mix_and_print() {
@@ -1036,5 +1233,78 @@ mod tests {
         assert!(parse_day("soon").is_none());
         assert_eq!(due_text("soon"), "soon");
         assert_eq!(due_text(&today()), "Today");
+    }
+
+    #[test]
+    fn week_ends_the_day_before_the_regions_first_day() {
+        let day = |d| glib::DateTime::from_local(2026, 12, d, 12, 0, 0.0).unwrap();
+        // Saturday 19, Sunday 20, Monday 21 December 2026, in a week that starts on Monday.
+        assert_eq!(end_of_week(&day(19), 1), "2026-12-20");
+        assert_eq!(end_of_week(&day(20), 1), "2026-12-20");
+        assert_eq!(end_of_week(&day(21), 1), "2026-12-27");
+        // Weeks that start on Sunday or on Saturday.
+        assert_eq!(end_of_week(&day(19), 7), "2026-12-19");
+        assert_eq!(end_of_week(&day(20), 7), "2026-12-26");
+        assert_eq!(end_of_week(&day(19), 6), "2026-12-25");
+        // Into the next year.
+        assert_eq!(end_of_week(&day(30), 1), "2027-01-03");
+    }
+
+    #[test]
+    fn week_start_follows_glibc_counting() {
+        // en_US, de_DE and ar_EG all count from the Sunday 19971130.
+        assert_eq!(week_start(19971130, 1), 7);
+        assert_eq!(week_start(19971130, 2), 1);
+        assert_eq!(week_start(19971130, 7), 6);
+        assert_eq!(week_start(19971201, 1), 1);
+        assert_eq!(week_start(0, 1), 1);
+        assert_eq!(week_start(19971130, 0), 1);
+        assert!((1..=7).contains(&first_weekday()));
+    }
+
+    #[test]
+    fn english_dates_stay_english_on_any_system() {
+        let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
+        assert_eq!(due_text("2020-05-01"), "May 1");
+        assert_eq!(long_day(&at), "Monday, December 28, 2026");
+        assert_eq!(stamp(at.to_unix() * 1000), "Dec 28, 2026 at 14:05");
+    }
+
+    #[test]
+    fn ukrainian_dates_use_their_own_words_and_order() {
+        let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
+        in_ukrainian(|| {
+            assert_eq!(due_text("2020-05-01"), "1 трав.");
+            assert_eq!(long_day(&at), "понеділок, 28 грудня 2026 р.");
+            assert_eq!(stamp(at.to_unix() * 1000), "28 груд. 2026 р. о 14:05");
+        });
+    }
+
+    #[test]
+    fn portuguese_dates_use_their_own_words_and_order() {
+        let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
+        in_portuguese(|| {
+            assert_eq!(due_text("2020-12-28"), "28 de dez.");
+            assert_eq!(due_text("2020-03-01"), "1 de mar.");
+            assert_eq!(due_text(&today()), "Hoje");
+            assert_eq!(due_text(&day_from_today(1)), "Amanhã");
+            assert_eq!(due_text("soon"), "soon");
+            assert_eq!(stamp(at.to_unix() * 1000), "28 de dez. de 2026 às 14:05");
+            assert_eq!(long_day(&at), "segunda-feira, 28 de dezembro de 2026");
+        });
+    }
+
+    #[test]
+    fn vietnamese_dates_use_their_own_words_and_order() {
+        let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
+        in_vietnamese(|| {
+            assert_eq!(due_text("2020-12-28"), "28 thg 12");
+            assert_eq!(due_text("2020-03-01"), "1 thg 3");
+            assert_eq!(due_text(&today()), "Hôm nay");
+            assert_eq!(due_text(&day_from_today(1)), "Ngày mai");
+            assert_eq!(due_text("soon"), "soon");
+            assert_eq!(stamp(at.to_unix() * 1000), "28 thg 12 năm 2026 lúc 14:05");
+            assert_eq!(long_day(&at), "Thứ Hai, ngày 28 tháng 12 năm 2026");
+        });
     }
 }

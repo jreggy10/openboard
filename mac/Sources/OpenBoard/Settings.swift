@@ -1,7 +1,10 @@
 import AppKit
+import OpenBoardCore
 import SwiftUI
 
 enum SettingKey {
+    /// The Language row; `AppLanguage` keeps its value.
+    static let language = "language"
     static let appearance = "appearance"
     static let accent = "accent"
     static let appIcon = "appIcon"
@@ -21,20 +24,32 @@ enum SettingKey {
     static let showLabels = "showLabels"
     static let showModule = "showModule"
     static let showBacklogColumn = "showBacklogColumn"
+    static let foldedLanes = "foldedLanes"
     static let workLayout = "workLayout"
     static let doneWindow = "doneWindow"
     static let swimlanes = "swimlanes"
     static let launchPage = "launchPage"
+    static let homeStyle = "homeStyle"
+    static let homeShape = "homeShape"
+    static let overviewStyle = "overviewStyle"
+    static let tileArt = "tileArt"
+    static let tilePictures = "tilePictures"
+    static let tileColoring = "tileColoring"
+    static let tileColors = "tileColors"
+    static let tileColor = "tileColor"
+    static let homeGroup = "homeGroup"
     static let lastProjectID = "lastProjectID"
     static let newTaskPosition = "newTaskPosition"
     static let confirmDeletes = "confirmDeletes"
     static let automaticBackups = "automaticBackups"
+    static let backUpAttachments = "backUpAttachments"
     static let lastBackupAt = "lastBackupAt"
     static let settingsTab = "settingsTab"
     static let swipeBetweenProjects = "swipeBetweenProjects"
     static let themeTint = "themeTint"
     static let sidebarShowsPlanning = "sidebarShowsPlanning"
     static let sidebarWidth = "sidebarWidth"
+    static let taskPanelWidth = "taskPanelWidth"
     static let foldedSidebarSections = "foldedSidebarSections"
     static let sidebarAutoHides = "sidebarAutoHides"
     static let cardStyle = "cardStyle"
@@ -65,17 +80,26 @@ enum SettingKey {
             showLabels: true,
             showModule: true,
             showBacklogColumn: true,
+            foldedLanes: "",
             workLayout: WorkLayout.kanban.rawValue,
             doneWindow: DoneWindow.month.rawValue,
             swimlanes: SwimlaneGroup.none.rawValue,
             launchPage: LaunchPage.lastProject.rawValue,
+            homeStyle: HomeStyle.standard.rawValue,
+            homeShape: HomeShape.rounded.rawValue,
+            overviewStyle: OverviewStyle.standard.rawValue,
+            tileArt: TileArtStyle.pictures.rawValue,
+            tileColoring: TileColoring.type.rawValue,
+            homeGroup: HomeGroup.time.rawValue,
             newTaskPosition: NewTaskPosition.bottom.rawValue,
             confirmDeletes: true,
             automaticBackups: true,
+            backUpAttachments: true,
             swipeBetweenProjects: true,
             themeTint: ThemeTint.off.rawValue,
             sidebarShowsPlanning: true,
             sidebarWidth: Sidebar.defaultWidth,
+            taskPanelWidth: TaskPanel.defaultWidth,
             foldedSidebarSections: "",
             sidebarAutoHides: true,
             cardStyle: SurfaceStyle.solid.rawValue,
@@ -85,6 +109,23 @@ enum SettingKey {
             pageCornerRadius: PageFrame.defaultCornerRadius,
             pageFrameInFullScreen: FullScreenFrame.keep.rawValue,
         ])
+    }
+}
+
+/// The lanes folded on the Kanban board, by id, so every project has its own.
+struct FoldedLanes: RawRepresentable, Equatable {
+    private(set) var ids: Set<String>
+
+    init(rawValue: String = "") {
+        ids = Set(rawValue.split(separator: ",").map(String.init))
+    }
+
+    var rawValue: String { ids.sorted().joined(separator: ",") }
+
+    func contains(_ lane: Lane) -> Bool { ids.contains(lane.id) }
+
+    mutating func set(_ lane: Lane, folded: Bool) {
+        if folded { ids.insert(lane.id) } else { ids.remove(lane.id) }
     }
 }
 
@@ -102,9 +143,9 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .system: "System"
-        case .light: "Light"
-        case .dark: "Dark"
+        case .system: String(localized: "System")
+        case .light: String(localized: "Light")
+        case .dark: String(localized: "Dark")
         }
     }
 
@@ -123,7 +164,18 @@ enum AccentChoice: String, CaseIterable, Identifiable {
     var id: Self { self }
 
     var title: String {
-        rawValue.prefix(1).uppercased() + rawValue.dropFirst()
+        switch self {
+        case .system: String(localized: "System")
+        case .indigo: String(localized: "Indigo")
+        case .blue: String(localized: "Blue")
+        case .purple: String(localized: "Purple")
+        case .pink: String(localized: "Pink")
+        case .red: String(localized: "Red")
+        case .orange: String(localized: "Orange")
+        case .green: String(localized: "Green")
+        case .teal: String(localized: "Teal")
+        case .graphite: String(localized: "Graphite")
+        }
     }
 
     /// `nil` follows the accent color chosen in System Settings.
@@ -190,8 +242,8 @@ enum CardDensity: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .comfortable: "Comfortable"
-        case .compact: "Compact"
+        case .comfortable: String(localized: "Comfortable")
+        case .compact: String(localized: "Compact")
         }
     }
 
@@ -211,9 +263,9 @@ enum DoneWindow: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .week: "Last 7 days"
-        case .month: "Last 30 days"
-        case .all: "All tasks"
+        case .week: String(localized: "Last 7 days")
+        case .month: String(localized: "Last 30 days")
+        case .all: String(localized: "All tasks")
         }
     }
 
@@ -228,6 +280,95 @@ enum DoneWindow: String, CaseIterable, Identifiable {
     }
 }
 
+/// How Home lays out the work of every project.
+enum HomeStyle: String, CaseIterable, Identifiable {
+    case day, week, focus, cards
+
+    static let standard = HomeStyle.day
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .day: String(localized: "Day")
+        case .week: String(localized: "Week")
+        case .focus: String(localized: "Focus")
+        case .cards: String(localized: "Cards")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .day: "sun.max"
+        case .week: "calendar"
+        case .focus: "scope"
+        case .cards: "rectangle.3.group"
+        }
+    }
+}
+
+/// How the Day page on Home groups the work: by when it is due, or by project.
+enum HomeGroup: String, CaseIterable, Identifiable {
+    case time, project
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .time: String(localized: "When")
+        case .project: String(localized: "Project")
+        }
+    }
+}
+
+/// How a project's Overview tells how it is going.
+enum OverviewStyle: String, CaseIterable, Identifiable {
+    case tiles, map, story, cards
+
+    static let standard = OverviewStyle.tiles
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .tiles: String(localized: "Tiles")
+        case .map: String(localized: "Map")
+        case .story: String(localized: "Story")
+        case .cards: String(localized: "Cards")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .tiles: "square.grid.3x3"
+        case .map: "tablecells"
+        case .story: "point.topleft.down.to.point.bottomright.curvepath"
+        case .cards: "rectangle.3.group"
+        }
+    }
+}
+
+/// Whether the fields of color on Home and Overview have round corners and air around them, or fill the page to its edges.
+enum HomeShape: String, CaseIterable, Identifiable {
+    case rounded, full
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .rounded: String(localized: "Rounded")
+        case .full: String(localized: "Edge to edge")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .rounded: "rectangle.roundedtop"
+        case .full: "rectangle.fill"
+        }
+    }
+}
+
 enum LaunchPage: String, CaseIterable, Identifiable {
     case home, lastProject
 
@@ -235,8 +376,8 @@ enum LaunchPage: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .home: "Home"
-        case .lastProject: "Last viewed project"
+        case .home: String(localized: "Home")
+        case .lastProject: String(localized: "Last viewed project")
         }
     }
 }
@@ -248,8 +389,8 @@ enum WorkLayout: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .kanban: "Kanban"
-        case .list: "List"
+        case .kanban: String(localized: "Kanban")
+        case .list: String(localized: "List")
         }
     }
 
@@ -268,10 +409,10 @@ enum SwimlaneGroup: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .none: "None"
-        case .module: "Module"
-        case .priority: "Priority"
-        case .label: "Label"
+        case .none: String(localized: "None")
+        case .module: String(localized: "Module")
+        case .priority: String(localized: "Priority")
+        case .label: String(localized: "Label")
         }
     }
 }
@@ -285,8 +426,8 @@ enum SurfaceStyle: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .solid: "Solid"
-        case .glass: "Liquid Glass"
+        case .solid: String(localized: "Solid")
+        case .glass: String(localized: "Liquid Glass")
         }
     }
 }
@@ -308,8 +449,8 @@ enum FullScreenFrame: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .keep: "Keep frame"
-        case .hide: "Hide frame"
+        case .keep: String(localized: "Keep frame")
+        case .hide: String(localized: "Hide frame")
         }
     }
 }
@@ -321,8 +462,8 @@ enum NewTaskPosition: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .top: "Top of the lane"
-        case .bottom: "Bottom of the lane"
+        case .top: String(localized: "Top of the lane")
+        case .bottom: String(localized: "Bottom of the lane")
         }
     }
 }
@@ -346,9 +487,9 @@ enum CommitDestination: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .openboard: "OpenBoard"
-        case .github: "GitHub"
-        case .gitnav: "GitNav"
+        case .openboard: String(localized: "OpenBoard")
+        case .github: String(localized: "GitHub")
+        case .gitnav: String(localized: "GitNav")
         }
     }
 }

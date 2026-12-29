@@ -7,10 +7,10 @@ extension TaskStatus {
 
     var title: String {
         switch self {
-        case .backlog: "Backlog"
-        case .todo: "To Do"
-        case .doing: "In Progress"
-        case .done: "Done"
+        case .backlog: String(localized: "Backlog")
+        case .todo: String(localized: "To Do")
+        case .doing: String(localized: "In Progress")
+        case .done: String(localized: "Done")
         }
     }
 
@@ -37,7 +37,7 @@ extension Error {
         guard let error = self as? CoreError else { return localizedDescription }
         return switch error {
         case .Storage(let message), .InvalidInput(let message), .Import(let message): message
-        case .NotFound: "That item no longer exists."
+        case .NotFound: String(localized: "That item no longer exists.")
         }
     }
 }
@@ -69,11 +69,20 @@ enum Day {
         string(from: Calendar.current.date(byAdding: .day, value: offset, to: .now) ?? .now)
     }
 
+    /// The last day of the week that holds `date`, by the person's calendar: Sunday where weeks start
+    /// on Monday, Saturday where they start on Sunday.
+    static func endOfWeek(containing date: Date = .now, calendar: Calendar = .current) -> String {
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: date),
+              let lastDay = calendar.date(byAdding: .day, value: -1, to: week.end)
+        else { return string(from: date) }
+        return string(from: lastDay)
+    }
+
     static func label(for day: String) -> String {
         switch day {
-        case today: return "Today"
-        case string(daysFromToday: 1): return "Tomorrow"
-        case string(daysFromToday: -1): return "Yesterday"
+        case today: return String(localized: "Today")
+        case string(daysFromToday: 1): return String(localized: "Tomorrow")
+        case string(daysFromToday: -1): return String(localized: "Yesterday")
         default:
             guard let date = date(from: day) else { return day }
             let sameYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)

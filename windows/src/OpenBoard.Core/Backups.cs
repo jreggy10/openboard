@@ -24,22 +24,29 @@ public static class Backups
 
     public static bool RunIfDue(AppModel model) => IsDue(model.Settings) && BackUp(model);
 
-    public static Task<bool> RunIfDueAsync(string storePath, AppSettings settings, Action<string>? onError = null)
+    public static Task<bool> RunIfDueAsync(string storePath, AppSettings settings, Action<string>? onError = null) =>
+        InBackground(storePath, settings, () => IsDue(settings), onError);
+
+    /// Back Up Now. Copying attached files can take a while the first time, so not on the UI thread.
+    public static Task<bool> BackUpAsync(string storePath, AppSettings settings, Action<string>? onError = null) =>
+        InBackground(storePath, settings, () => true, onError);
+
+    private static Task<bool> InBackground(string storePath, AppSettings settings, Func<bool> wanted, Action<string>? onError)
     {
-        if (!IsDue(settings) || Interlocked.CompareExchange(ref backgroundRunning, 1, 0) != 0)
+        if (!wanted() || Interlocked.CompareExchange(ref backgroundRunning, 1, 0) != 0)
             return Task.FromResult(false);
         return Task.Run(() =>
         {
             try
             {
-                if (!IsDue(settings)) return false;
+                if (!wanted()) return false;
                 using var store = ProjectStore.Open(storePath);
                 var json = store.ExportJson();
-                return WriteBackup(storePath, settings, json, onError);
+                return WriteBackup(store, storePath, settings, json, onError);
             }
             catch (CoreException error)
             {
-                onError?.Invoke($"Backup failed: {error.UserMessage}");
+                onError?.Invoke(L10n.Format("Backup_Failed", error.UserMessage));
                 return false;
             }
             finally
@@ -52,10 +59,10 @@ public static class Backups
     public static bool BackUp(AppModel model)
     {
         if (model.ExportJson() is not { } json) return false;
-        return WriteBackup(model.StorePath, model.Settings, json, message => model.ErrorMessage = message);
+        return WriteBackup(model.Store, model.StorePath, model.Settings, json, message => model.ErrorMessage = message);
     }
 
-    private static bool WriteBackup(string storePath, AppSettings settings, string json, Action<string>? onError)
+    private static bool WriteBackup(ProjectStore store, string storePath, AppSettings settings, string json, Action<string>? onError)
     {
         var folder = Folder(storePath);
         var now = Day.Now();
@@ -69,13 +76,21 @@ public static class Backups
             File.Move(temporary, path, overwrite: true);
             settings.Set(SettingKey.LastBackupAt, new DateTimeOffset(now).ToUnixTimeMilliseconds() / 1000.0);
             Prune(folder);
-            return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            onError?.Invoke($"Backup failed: {error.Message}");
+            onError?.Invoke(L10n.Format("Backup_Failed", error.Message));
             return false;
         }
+        try
+        {
+            store.BackUpAttachments(settings.Bool(SettingKey.BackUpAttachments));
+        }
+        catch (CoreException error)
+        {
+            onError?.Invoke(L10n.Format("Backup_AttachmentsFailed", error.UserMessage));
+        }
+        return true;
     }
 
     private static void Prune(string folder)

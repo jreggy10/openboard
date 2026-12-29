@@ -15,6 +15,11 @@ extension FocusedValues {
 struct AppCommands: Commands {
     let model: AppModel?
     @FocusedValue(\.moduleArchiveTarget) private var focusedModule
+    // Settings, not the model: read here so the menu follows them.
+    @AppStorage(SettingKey.workLayout, store: Launch.defaults) private var layout: WorkLayout = .kanban
+    @AppStorage(SettingKey.showBacklogColumn, store: Launch.defaults) private var showsBacklog = true
+    @AppStorage(SettingKey.foldedLanes, store: Launch.defaults) private var folded = FoldedLanes()
+
     // SwiftUI re-reads these when AppKit updates the menus, which it does before matching a key
     // press, so they are current whenever a shortcut fires.
 
@@ -108,10 +113,10 @@ struct AppCommands: Commands {
                 .keyboardShortcut("0")
                 .disabled(model == nil)
             Button("All Issues") { model?.go(to: .allIssues) }
-                .keyboardShortcut("1", modifiers: [.command, .option])
+                .keyboardShortcut("1", modifiers: [.command, .shift])
                 .disabled(model == nil)
             Button("Projects") { model?.go(to: .allProjects) }
-                .keyboardShortcut("2", modifiers: [.command, .option])
+                .keyboardShortcut("2", modifiers: [.command, .shift])
                 .disabled(model == nil)
             ForEach(Array(ProjectTab.allCases.enumerated()), id: \.element) { index, tab in
                 Button(tab.title) { model?.projectTab = tab }
@@ -154,6 +159,52 @@ struct AppCommands: Commands {
             Button(model?.isSidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") { model?.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model == nil)
+            // Only for lanes the board shows: in List view or without the Backlog column nothing would fold.
+            let foldable = model?.foldableLanes(layout: layout, showsBacklog: showsBacklog) ?? []
+            let backlog = foldable.first { $0.status == .backlog }
+            let backlogIsFolded = backlog.map(folded.contains) ?? false
+            Button(backlogIsFolded ? "Unfold Backlog" : "Fold Backlog") {
+                if let model, let backlog { model.setFolded(!backlogIsFolded, lanes: [backlog]) }
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option])
+            .disabled(backlog == nil)
+            Button("Unfold All Lanes") {
+                model?.setFolded(false, lanes: foldable)
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option, .shift])
+            .disabled(!foldable.contains(where: folded.contains))
+            Menu("Project Overview") {
+                ForEach(Array(OverviewStyle.allCases.enumerated()), id: \.element) { index, style in
+                    Button {
+                        model?.defaults.set(style.rawValue, forKey: SettingKey.overviewStyle)
+                        model?.projectTab = .overview
+                    } label: {
+                        if model?.defaults.choice(SettingKey.overviewStyle, default: OverviewStyle.standard) == style {
+                            Label(style.title, systemImage: "checkmark")
+                        } else {
+                            Text(style.title)
+                        }
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.option, .command])
+                }
+            }
+            .disabled(!hasProject)
+            Menu("Home Page") {
+                ForEach(Array(HomeStyle.allCases.enumerated()), id: \.element) { index, style in
+                    Button {
+                        model?.defaults.set(style.rawValue, forKey: SettingKey.homeStyle)
+                        model?.destination = .home
+                    } label: {
+                        if model?.defaults.choice(SettingKey.homeStyle, default: HomeStyle.standard) == style {
+                            Label(style.title, systemImage: "checkmark")
+                        } else {
+                            Text(style.title)
+                        }
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.control, .command])
+                }
+            }
+            .disabled(model == nil)
             Menu("Swimlanes") {
                 ForEach(Array(SwimlaneGroup.allCases.enumerated()), id: \.element) { index, group in
                     let selected = model?.defaults.choice(SettingKey.swimlanes, default: SwimlaneGroup.none) == group
@@ -187,11 +238,14 @@ struct AppCommands: Commands {
             Button("Open…") { if let model, let selectedTask { model.openInSheet(selectedTask) } }
                 .keyboardShortcut("o")
                 .disabled(selectedTask == nil)
-            Button("Rename") { if let model, let selectedTask { model.renamingTaskID = selectedTask.id } }
+            Button("Rename") { if let model, let selectedTask { model.beginRename(selectedTask) } }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(selectedTask == nil)
             Button("Add Link…") { if let model, let selectedTask { model.taskAddingLink = selectedTask } }
                 .keyboardShortcut("l")
+                .disabled(selectedTask == nil)
+            Button("Attach File…") { if let model, let selectedTask { model.chooseAttachments(for: selectedTask) } }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
                 .disabled(selectedTask == nil)
             Divider()
             Button("Move to Next Lane") { moveSelectedTask(by: 1) }

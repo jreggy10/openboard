@@ -22,6 +22,7 @@ use std::sync::Arc;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::connector::app::ConnectorHub;
 use crate::error::CoreError;
 use crate::model::{
     AgentSession, Cycle, LinkKind, Module, NewProject, PinKind, Project, TaskItem, TaskLabel, TaskStatus,
@@ -34,6 +35,7 @@ pub const ABI_VERSION: u32 = 1;
 
 /// An open store, as the caller holds it.
 pub struct StoreHandle {
+    hub: Arc<ConnectorHub>,
     store: Arc<ProjectStore>,
 }
 
@@ -53,10 +55,10 @@ pub unsafe extern "C" fn ob_store_open(path: *const c_char, error: *mut *mut c_c
     let opened = catch_unwind(|| {
         // SAFETY: the caller passes null or a NUL-terminated string.
         let path = unsafe { text(path) }.map_err(|message| CoreError::InvalidInput { message })?;
-        ProjectStore::open(path)
+        ProjectStore::open(path.clone()).map(|store| StoreHandle { hub: ConnectorHub::new(store.clone(), path), store })
     });
     let failure = match opened {
-        Ok(Ok(store)) => return Box::into_raw(Box::new(StoreHandle { store })),
+        Ok(Ok(store)) => return Box::into_raw(Box::new(store)),
         Ok(Err(error)) => error.to_string(),
         Err(_) => "The store panicked while opening.".to_string(),
     };
@@ -96,7 +98,7 @@ pub unsafe extern "C" fn ob_store_call(
             return bad_call("The store is not open.");
         }
         // SAFETY: a non-null handle is live, per the contract above.
-        let store = unsafe { &(*handle).store };
+        let handle = unsafe { &*handle };
         // SAFETY: the caller passes null or NUL-terminated strings.
         let (method, arguments) = match unsafe { (text(method), optional_text(arguments)) } {
             (Ok(method), Ok(arguments)) => (method, arguments),
@@ -106,10 +108,21 @@ pub unsafe extern "C" fn ob_store_call(
             Ok(value) => value.unwrap_or(Value::Null),
             Err(error) => return bad_call(&format!("The arguments are not JSON: {error}")),
         };
-        call(store, &method, &arguments)
+        if let Some(op) = method.strip_prefix("hub_") {
+            answer(hub_call(&handle.hub, op, &arguments))
+        } else {
+            call(&handle.store, &method, &arguments)
+        }
     }))
     .unwrap_or_else(|_| json!({ "error": { "kind": "panic", "message": "The store panicked." } }));
     owned(answer.to_string())
+}
+
+/// Thin CLI entry point exported for `openboard-thin.exe` so the Windows bundle shares one
+/// copy of `openboard_core.dll` and SQLite between the desktop app and `bin/openboard.exe`.
+#[unsafe(no_mangle)]
+pub extern "C" fn ob_cli_run() -> i32 {
+    catch_unwind(|| crate::cli::run(std::env::args().skip(1).collect())).unwrap_or(1)
 }
 
 /// Frees a string this library returned. Null is ignored.
@@ -138,7 +151,47 @@ pub extern "C" fn ob_guide() -> *mut c_char {
 
 /// Runs `method` on `store`: the same answer [`ob_store_call`] returns, as a value.
 pub fn call(store: &Arc<ProjectStore>, method: &str, arguments: &Value) -> Value {
-    match dispatch(store, method, arguments) {
+    answer(dispatch(store, method, arguments))
+}
+
+/// Runs `op` (a method without its `hub_`) on the connector hub the Mac app uses through UniFFI.
+fn hub_call(h: &ConnectorHub, op: &str, args: &Value) -> Result<Result<Value, CoreError>, String> {
+    let a = Args(args);
+    let id = || a.get("id");
+    Ok(match op {
+        "start" => Ok(json!(h.start())),
+        "stop" => {
+            h.stop();
+            Ok(json!(true))
+        }
+        "generation" => Ok(json!(h.generation())),
+        "list" => to_json(h.list()),
+        "get" => to_json(h.get(id()?)),
+        "project" => to_json(h.project(id()?, a.get("project_id")?)),
+        "inspect" => to_json(h.inspect(a.get("folder")?)),
+        "add" => to_json(h.add(a.get("folder")?)),
+        "reset" => to_json(h.reset(id()?)),
+        "remove" => to_json(h.remove(id()?)),
+        "set" => {
+            h.set_value(id()?, a.get("key")?, a.optional("value_json")?, a.optional("project_id")?).map(|_| json!(true))
+        }
+        "enable" => h.set_enabled(id()?, a.get("enabled")?, a.optional("project_id")?).map(|_| json!(true)),
+        "every" => h.set_every(id()?, a.optional("every")?).map(|_| json!(true)),
+        "run" => h.run_now(id()?).map(|_| json!(true)),
+        "cancel" => {
+            h.stop_run(id()?);
+            Ok(json!(true))
+        }
+        "check" => to_json(h.check(id()?)),
+        "options" => to_json(h.options(id()?, a.get("name")?)),
+        "action" => to_json(h.run_action(id()?, a.get("action")?, a.optional("input")?)),
+        "log" => to_json(h.log(id()?)),
+        _ => return Err(format!("Unknown connector operation '{op}'.")),
+    })
+}
+
+fn answer(result: Result<Result<Value, CoreError>, String>) -> Value {
+    match result {
         Ok(Ok(value)) => json!({ "ok": value }),
         Ok(Err(error)) => {
             let kind = match &error {
@@ -158,12 +211,30 @@ pub fn call(store: &Arc<ProjectStore>, method: &str, arguments: &Value) -> Value
 fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<Value, CoreError>, String> {
     let a = Args(args);
     Ok(match method {
+        "project_repository" => to_json(store.project_repository(a.get("project_id")?).map(Option::unwrap_or_default)),
+        "set_project_repository" => to_json(store.set_project_repository(a.get("project_id")?, a.get("path")?)),
+        "commit_details" => to_json(store.commit_details(a.get("project_id")?, a.get("id")?)),
+        "update_task_preserving_commit" => to_json(store.update_task_fields(a.get("task")?, false)),
+        "set_task_commit" => {
+            let base: TaskItem = a.get("task")?;
+            let mut edited = base.clone();
+            edited.commit_id = a.get("commit_id")?;
+            if edited.commit_id != base.commit_id {
+                edited.commit_date = None;
+            }
+            to_json(store.update_task_from(base, edited))
+        }
         "projects" => to_json(store.projects(a.get("include_archived")?)),
         "create_project" => to_json(store.create_project(a.get("name")?)),
         "create_project_from" => to_json(store.create_project_from(a.get::<NewProject>("draft")?)),
+        // A key being typed, before there is a project to save it on.
+        "check_project_key" => to_json(crate::model::normalized_key(&a.get::<String>("key")?)),
         "suggest_project_key" => to_json(store.suggest_project_key(a.get("name")?)),
         "rename_project" => to_json(store.rename_project(a.get("id")?, a.get("name")?)),
         "update_project" => to_json(store.update_project(a.get::<Project>("project")?)),
+        "save_project_labels" => {
+            to_json(store.save_project_labels(a.get("project")?, a.get("edits")?, a.get("deleted")?))
+        }
         "save_project_settings" => to_json(store.save_project_settings(
             a.get::<Project>("project")?,
             a.get::<Vec<TaskLabel>>("labels")?,
@@ -191,7 +262,12 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         "delete_lane" => to_json(store.delete_lane(a.get("id")?, a.get("move_tasks_to")?)),
 
         "tasks" => to_json(store.tasks(a.get("project_id")?)),
-        "create_task" => to_json(store.create_task(a.get("lane_id")?, a.get("title")?, a.get("at_top")?)),
+        "create_task" => to_json(store.create_task_with_parent(
+            a.get("lane_id")?,
+            a.get("title")?,
+            a.get("at_top")?,
+            a.optional("parent_id")?,
+        )),
         "update_task" => {
             // Older clients (including the Windows UI) do not serialize commit fields.
             // Omission preserves the stored reference; explicit null still unlinks it.
@@ -220,6 +296,7 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         "archived_tasks" => to_json(store.archived_tasks(a.get("project_id")?)),
         "task_history" => to_json(store.task_history(a.get("task_id")?)),
         "restore_change" => to_json(store.restore_change(a.get("change")?)),
+        "subtasks" => to_json(store.subtasks(a.get("task_id")?)),
 
         "item_links" => to_json(store.item_links(a.get("task_id")?)),
         "create_item_link" => to_json(store.create_item_link(
@@ -230,6 +307,12 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         )),
         "delete_item_link" => to_json(store.delete_item_link(a.get("id")?)),
         "blocked_task_ids" => to_json(store.blocked_task_ids(a.get("project_id")?)),
+        "attachments" => to_json(store.attachments(a.get("task_id")?)),
+        "add_attachment" => {
+            to_json(store.add_attachment(a.get("task_id")?, a.get("source_path")?, a.optional("filename")?))
+        }
+        "remove_attachment" => to_json(store.remove_attachment(a.get("id")?)),
+        "attachment_path" => to_json(store.attachment_path(a.get("id")?)),
         "outside_links" => to_json(store.outside_links(a.get("task_id")?, a.get("connector")?)),
         "outside_link" => to_json(store.outside_link(a.get("connector")?, a.get("outside_id")?)),
         "connect_task" => to_json(store.connect_task(
@@ -263,6 +346,7 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         "modules" => to_json(store.modules(a.get("project_id")?)),
         "create_module" => to_json(store.create_module(a.get("project_id")?, a.get("name")?, a.get("description")?)),
         "update_module" => to_json(store.update_module(a.get::<Module>("module")?)),
+        "set_module_archived" => to_json(store.set_module_archived(a.get("id")?, a.get("archived")?)),
         "delete_module" => to_json(store.delete_module(a.get("id")?)),
 
         "pins" => to_json(store.pins(a.get("project_id")?)),
@@ -274,8 +358,18 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         "export_json" => to_json(store.export_json()),
         "export_project_json" => to_json(store.export_project_json(a.get("project_id")?)),
         "import_json" => to_json(store.import_json(a.get("json")?, a.get::<ImportMode>("mode")?)),
+        "back_up_attachments" => to_json(store.back_up_attachments(a.get("copying")?)),
+        "restore_attachments" => to_json(store.restore_attachments(a.get("imported_file")?)),
+        "export_bundle" => to_json(store.export_bundle(a.get("destination")?)),
+        "export_project_bundle" => to_json(store.export_project_bundle(a.get("project_id")?, a.get("destination")?)),
+        "import_bundle" => to_json(store.import_bundle(a.get("source")?, a.get::<ImportMode>("mode")?)),
         "import_external" => to_json(store.import_external(a.get("project_id")?, a.get("content")?)),
         "import_linear" => to_json(store.import_linear(a.get("content")?, a.get("dry_run")?)),
+        "start_timer" => to_json(store.start_timer(a.get("task_id")?, a.get("note")?)),
+        "stop_timer" => to_json(store.stop_timer(a.get("task_id")?)),
+        "log_time" => to_json(store.log_time(a.get("task_id")?, a.get("seconds")?, a.get("note")?)),
+        "time_entries" => to_json(store.time_entries(a.get("task_id")?)),
+        "delete_time_entry" => to_json(store.delete_time_entry(a.get("id")?)),
         _ => return Err(format!("Unknown store method '{method}'.")),
     })
 }
@@ -350,6 +444,31 @@ mod tests {
     }
 
     #[test]
+    fn windows_commit_links_resolve_and_preserve_concurrent_edits() {
+        let store = ProjectStore::open(":memory:".into()).unwrap();
+        let project = store.create_project("Git".into()).unwrap();
+        let lane = store.lanes(project.id.clone()).unwrap().remove(0);
+        let (path, id) = crate::git::test_repository();
+        let repo = json!({"project_id":project.id, "path":path});
+        ok(call(&store, "set_project_repository", &repo));
+        assert_eq!(ok(call(&store, "project_repository", &repo)), crate::git::repository(&path).unwrap());
+        let task = store.create_task(lane.id, "Before".into(), false).unwrap();
+        store.update_task(TaskItem { title: "Changed".into(), ..task.clone() }).unwrap();
+        let saved = ok(call(&store, "set_task_commit", &json!({"task":task, "commit_id":&id[..7]})));
+        assert_eq!(saved["title"], "Changed");
+        assert_eq!(saved["commit_id"], id);
+        assert!(saved["commit_date"].is_string());
+        let unchanged = ok(call(&store, "set_task_commit", &json!({"task":saved, "commit_id":id})));
+        assert_eq!(unchanged["commit_date"], saved["commit_date"]);
+        let details = ok(call(&store, "commit_details", &json!({"project_id":project.id, "id":id})));
+        assert_eq!(details["id"], id);
+        assert!(details["text"].as_str().is_some_and(|text| !text.is_empty()));
+        let cleared = ok(call(&store, "set_task_commit", &json!({"task":saved, "commit_id":null})));
+        assert!(cleared["commit_date"].is_null());
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
     fn legacy_task_updates_preserve_commit_metadata_but_explicit_null_clears_it() {
         let store = ProjectStore::open(":memory:".into()).unwrap();
         let project = store.create_project("Git bridge".into()).unwrap();
@@ -415,6 +534,24 @@ mod tests {
         let fresh = self::store();
         let summary = ok(call(&fresh, "import_json", &json!({ "json": exported, "mode": "replace" })));
         assert_eq!(summary, json!({ "projects": 1, "tasks": 1 }));
+    }
+
+    #[test]
+    fn archives_and_restores_a_module() {
+        let store = store();
+        let project = ok(call(&store, "create_project", &json!({"name": "Mobile"})));
+        let module = ok(call(
+            &store,
+            "create_module",
+            &json!({"project_id": project["id"], "name": "Launch", "description": ""}),
+        ));
+        assert_eq!(module["archived"], false);
+        for archived in [true, false] {
+            let saved = ok(call(&store, "set_module_archived", &json!({"id": module["id"], "archived": archived})));
+            assert_eq!(saved["archived"], archived);
+            let modules = ok(call(&store, "modules", &json!({"project_id": project["id"]})));
+            assert_eq!(modules[0]["archived"], archived);
+        }
     }
 
     #[test]
@@ -493,6 +630,16 @@ mod tests {
     }
 
     #[test]
+    fn checks_a_project_key_before_there_is_a_project() {
+        let store = store();
+        assert_eq!(ok(call(&store, "check_project_key", &json!({ "key": " web2 " }))), "WEB2");
+        for key in ["", "1AB", "A!", "TOOLONG"] {
+            let answer = call(&store, "check_project_key", &json!({ "key": key }));
+            assert_eq!(answer["error"]["kind"], "invalid_input", "{key}");
+        }
+    }
+
+    #[test]
     fn reports_store_errors_by_kind() {
         let store = store();
         let answer = call(&store, "delete_task", &json!({ "id": "missing" }));
@@ -513,6 +660,65 @@ mod tests {
     }
 
     #[test]
+    fn hub_methods_reach_the_connector_hub() {
+        let root = std::env::temp_dir().join(format!("openboard-ffi-hub-{}", uuid::Uuid::new_v4()));
+        let folder = root.join("source");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("run.cmd"), "").unwrap();
+        let manifest = json!({
+            "id": "echo", "name": "Echo", "version": "1.0.0", "contract": 1, "mode": "schedule", "every": "5m",
+            "run": { "macos": "run.cmd", "linux": "run.cmd", "windows": "run.cmd" }, "permissions": ["read"],
+            "settings": [
+                { "key": "limit", "label": "Limit", "type": "number", "max": 100 },
+                { "key": "drafts", "label": "Drafts", "type": "toggle" },
+                { "key": "peers", "label": "Peers", "type": "list" }
+            ],
+            "project_settings": [{ "key": "repo", "label": "Repository", "type": "text", "required": true }]
+        });
+        std::fs::write(folder.join("connector.json"), manifest.to_string()).unwrap();
+        let path = root.join("OpenBoard.sqlite").to_string_lossy().into_owned();
+        let store = ProjectStore::open(path.clone()).unwrap();
+        let project = store.create_project("Web".into()).unwrap().id;
+        let hub = ConnectorHub::new(store, path);
+        let run = |op: &str, args: Value| answer(hub_call(&hub, op, &args));
+
+        assert_eq!(ok(run("inspect", json!({ "folder": folder })))["id"], "echo");
+        assert_eq!(ok(run("add", json!({ "folder": folder })))["enabled"], false);
+        let before = ok(run("generation", Value::Null)).as_u64().unwrap();
+        for (key, value) in [("limit", "10"), ("drafts", "true"), ("peers", r#"["a","b"]"#)] {
+            ok(run("set", json!({ "id": "echo", "key": key, "value_json": value })));
+        }
+        assert!(ok(run("generation", Value::Null)).as_u64().unwrap() > before);
+        let saved = ok(run("get", json!({ "id": "echo" })))["values"].clone();
+        let value = |key: &str| {
+            let found = saved.as_array().unwrap().iter().find(|value| value["key"] == key).unwrap();
+            serde_json::from_str::<Value>(found["value_json"].as_str().unwrap()).unwrap()
+        };
+        assert_eq!((value("limit"), value("drafts"), value("peers")), (json!(10.0), json!(true), json!(["a", "b"])));
+        let refused = run("set", json!({ "id": "echo", "key": "limit", "value_json": "101" }));
+        assert_eq!(refused["error"]["kind"], "invalid_input", "{refused}");
+
+        // A project's settings and switch are its own.
+        let of_project = json!({ "id": "echo", "project_id": project, "enabled": true });
+        assert!(run("enable", of_project.clone()).get("error").is_some(), "a required setting is missing");
+        ok(run("set", json!({ "id": "echo", "key": "repo", "value_json": "\"o/r\"", "project_id": project })));
+        ok(run("enable", of_project.clone()));
+        assert_eq!(ok(run("project", of_project))["enabled"], true);
+        ok(run("every", json!({ "id": "echo", "every": "10m" })));
+        assert_eq!(ok(run("list", Value::Null))[0]["every"], "10m");
+
+        assert_eq!(run("launch", Value::Null)["error"]["kind"], "bad_call");
+        assert_eq!(run("get", json!({}))["error"]["kind"], "bad_call");
+        assert!(run("get", json!({ "id": "nobody" })).get("error").is_some());
+        assert_eq!(ok(run("start", Value::Null)), true);
+        ok(run("stop", Value::Null));
+        ok(run("remove", json!({ "id": "echo" })));
+        assert_eq!(ok(run("list", Value::Null)), json!([]));
+        // Windows keeps the open store's file.
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn the_c_functions_round_trip_and_survive_bad_pointers() {
         unsafe {
             let path = CString::new(IN_MEMORY).unwrap();
@@ -527,6 +733,11 @@ mod tests {
             let text = CStr::from_ptr(answer).to_str().unwrap().to_string();
             ob_string_free(answer);
             assert!(text.contains(r#""key":"RL""#), "{text}");
+
+            let method_hub = CString::new("hub_list").unwrap();
+            let answer = ob_store_call(handle, method_hub.as_ptr(), std::ptr::null());
+            assert!(CStr::from_ptr(answer).to_str().unwrap().contains(r#""ok":[]"#));
+            ob_string_free(answer);
 
             let answer = ob_store_call(handle, std::ptr::null(), std::ptr::null());
             assert!(CStr::from_ptr(answer).to_str().unwrap().contains("bad_call"));
@@ -554,6 +765,26 @@ mod tests {
     }
 
     #[test]
+    fn project_label_changes_roll_back_together() {
+        let store = ProjectStore::open(":memory:".into()).unwrap();
+        let mut project = store.create_project("Before".into()).unwrap();
+        let label = store.create_label(project.id.clone(), "Keep".into(), "blue".into()).unwrap();
+        project.name = "After".into();
+        let mut added = label.clone();
+        added.id.clear();
+        added.name.clear();
+        let mut args = json!({"project": project, "deleted": [label.id], "edits": [added]});
+        assert!(call(&store, "save_project_labels", &args).get("error").is_some());
+        assert_eq!(store.projects(false).unwrap()[0].name, "Before");
+        assert!(store.labels(project.id.clone()).unwrap().iter().any(|item| item.id == label.id));
+        args["edits"][0]["name"] = json!("Added");
+        ok(call(&store, "save_project_labels", &args));
+        let labels = store.labels(project.id).unwrap();
+        assert!(labels.iter().any(|item| item.name == "Added"));
+        assert!(!labels.iter().any(|item| item.id == label.id));
+    }
+
+    #[test]
     fn saves_project_settings_in_one_call() {
         let store = store();
         let project = ok(call(&store, "create_project", &json!({ "name": "Website" })));
@@ -565,5 +796,67 @@ mod tests {
         let labels = ok(call(&store, "labels", &json!({ "project_id": project["id"] })));
         let names: Vec<_> = labels.as_array().unwrap().iter().map(|label| label["name"].clone()).collect();
         assert_eq!(names, [json!("Defect"), json!("Design")]);
+    }
+
+    #[test]
+    fn manages_attachments_through_ffi_dispatch() {
+        let root = std::env::temp_dir().join(format!("openboard-attach-ffi-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let src = root.join("note.txt");
+        std::fs::write(&src, b"hello").unwrap();
+
+        let store = ProjectStore::open(root.join("store.sqlite").to_string_lossy().into_owned()).unwrap();
+        let project = ok(call(&store, "create_project", &json!({ "name": "Files" })));
+        let lanes = ok(call(&store, "lanes", &json!({ "project_id": project["id"] })));
+        let task =
+            ok(call(&store, "create_task", &json!({ "lane_id": lanes[1]["id"], "title": "Attach", "at_top": false })));
+
+        let added =
+            ok(call(&store, "add_attachment", &json!({ "task_id": task["id"], "source_path": src.to_string_lossy() })));
+        assert_eq!(added["filename"], "note.txt");
+        assert_eq!(added["mime_type"], "text/plain");
+        assert_eq!(added["size_bytes"], 5);
+
+        let list = ok(call(&store, "attachments", &json!({ "task_id": task["id"] })));
+        assert_eq!(list.as_array().unwrap().len(), 1);
+
+        let path = ok(call(&store, "attachment_path", &json!({ "id": added["id"] })));
+        let path_buf = std::path::PathBuf::from(path.as_str().unwrap());
+        assert_eq!(std::fs::read(&path_buf).unwrap(), b"hello");
+
+        assert!(ok(call(&store, "remove_attachment", &json!({ "id": added["id"] }))).is_null());
+        assert!(!path_buf.exists());
+        assert_eq!(ok(call(&store, "attachments", &json!({ "task_id": task["id"] }))), json!([]));
+
+        let readded =
+            ok(call(&store, "add_attachment", &json!({ "task_id": task["id"], "source_path": src.to_string_lossy() })));
+        let bundle = root.join("bundle");
+        let exported = ok(call(&store, "export_bundle", &json!({ "destination": bundle.to_string_lossy() })));
+        assert_eq!(exported["attachments_copied"], 1);
+        let project_bundle = root.join("project-bundle");
+        let p_exported = ok(call(
+            &store,
+            "export_project_bundle",
+            &json!({ "project_id": project["id"], "destination": project_bundle.to_string_lossy() }),
+        ));
+        assert_eq!(p_exported["attachments_copied"], 1);
+
+        let dst = ProjectStore::open(root.join("dst/store.sqlite").to_string_lossy().into_owned()).unwrap();
+        let imported =
+            ok(call(&dst, "import_bundle", &json!({ "source": bundle.to_string_lossy(), "mode": "replace" })));
+        assert_eq!(imported["attachments_copied"], 1);
+        let dst_path = ok(call(&dst, "attachment_path", &json!({ "id": readded["id"] })));
+        assert_eq!(std::fs::read(dst_path.as_str().unwrap()).unwrap(), b"hello");
+
+        let backed_up = ok(call(&dst, "back_up_attachments", &json!({ "copying": true })));
+        assert_eq!(backed_up, json!({ "copied": 1, "missing": 0 }));
+        std::fs::remove_file(dst_path.as_str().unwrap()).unwrap();
+        let file = root.join("export.json").to_string_lossy().into_owned();
+        let restored = ok(call(&dst, "restore_attachments", &json!({ "imported_file": file })));
+        assert_eq!(restored, json!({ "copied": 1, "missing": 0 }));
+
+        drop(dst);
+        drop(store);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

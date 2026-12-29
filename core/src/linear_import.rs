@@ -184,6 +184,7 @@ pub(crate) fn import(
             agent: String::new(),
             agent_session: AgentSession::None,
             agent_claim: String::new(),
+            parent_id: None,
         });
     }
     order_lanes(connection, &mut tasks)?;
@@ -228,6 +229,8 @@ pub(crate) fn import(
         history,
         links,
         outside_links: Vec::new(),
+        attachments: Vec::new(),
+        time_entries: Vec::new(),
     };
     transfer::load(connection, &file, ImportMode::Merge)?;
     Ok(summary)

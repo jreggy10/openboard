@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory)] [string] $App,
     [Parameter(Mandatory)] [string] $Out,
     [string] $WinApp
@@ -89,6 +89,90 @@ function Step([string] $name, [scriptblock] $body) {
 foreach ($theme in @('light', 'dark')) {
     $script:theme = $theme
     $script:shot = 0
+
+    $welcomeFolder = Join-Path $env:TEMP "openboard-ui-welcome-$theme-$([Guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Force -Path $welcomeFolder | Out-Null
+    $script:store = Join-Path $welcomeFolder 'OpenBoard.sqlite'
+    $env:APP_STORE = $script:store
+    $env:APP_SEED = '0'
+    $env:APP_SET = "appearance=$theme"
+    $env:APP_PICK_FILE = $null
+    $welcomeProcess = Start-Process -FilePath $exe -PassThru
+    $script:appId = "$($welcomeProcess.Id)"
+    $script:window = $null
+    try {
+        Step 'first-run welcome and create flow' {
+            Wait 'welcome-view' 30000
+            Wait 'welcome-create'
+            Wait 'welcome-import'
+            Wait 'welcome-skip'
+            Start-Sleep -Milliseconds 1300
+            Shot 'welcome'
+            Invoke-Ui 'welcome-create'
+            Wait 'new-project-name'
+            Set-UiValue 'new-project-name' 'Discard this draft'
+            Set-UiValue 'new-project-key' 'OLD'
+            Invoke-Ui 'new-project-cancel'
+            Wait 'welcome-view'
+            if (@(Agent projects).Count -ne 0) { throw 'cancel wrote a project' }
+            Invoke-Ui 'welcome-create'
+            Wait 'new-project-name'
+            Wait 'home-creating-project'
+            if ((Ui get-value 'new-project-name') -match 'Discard this draft' -or (Ui get-value 'new-project-key') -match 'OLD') {
+                throw 'Cancelled draft survived reopening'
+            }
+            Set-UiValue 'new-project-name' 'First Space'
+            Set-UiValue 'new-project-key' '1'
+            if ((Ui get-property 'new-project-create' --property IsEnabled) -notmatch 'false') { throw 'Invalid key enabled Create' }
+            Set-UiValue 'new-project-key' 'FS'
+            Wait 'preview-task-id'
+            Shot 'first-project-preview'
+            Invoke-Ui 'new-project-create'
+            Wait 'board'
+            Wait 'board-first-task'
+            Invoke-Ui 'board-first-task'
+            Wait 'new-task-field-To Do'
+            Set-UiValue 'new-task-field-To Do' 'Plan the launch'
+            Keys 'enter'
+            Gone 'board-first-task'
+            if (-not (@(Agent tasks FS) | Where-Object { $_.title -eq 'Plan the launch' })) { throw 'First task was not saved' }
+            if (-not (@(Agent projects) | Where-Object { $_.name -eq 'First Space' })) { throw 'First Space is not in the store' }
+        }
+    } finally {
+        Stop-Process -Id $welcomeProcess.Id -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 1
+    }
+
+    if ($theme -eq 'dark') {
+        $skipFolder = Join-Path $env:TEMP "openboard-ui-skip-$([Guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory -Force -Path $skipFolder | Out-Null
+        $script:store = Join-Path $skipFolder 'OpenBoard.sqlite'
+        $env:APP_STORE = $script:store
+        $env:APP_SEED = '0'
+        $env:APP_SET = "appearance=$theme"
+        $skipFirst = Start-Process -FilePath $exe -PassThru
+        $script:appId = "$($skipFirst.Id)"
+        try {
+            Step 'first-run welcome skip persists across relaunch' {
+                Wait 'welcome-skip' 30000
+                Invoke-Ui 'welcome-skip'
+                Wait 'home-new-project'
+                Stop-Process -Id $skipFirst.Id -Force -ErrorAction SilentlyContinue
+                Start-Sleep -Seconds 1
+                $skipSecond = Start-Process -FilePath $exe -PassThru
+                $script:appId = "$($skipSecond.Id)"
+                try {
+                    Wait 'home-new-project' 30000
+                } finally {
+                    Stop-Process -Id $skipSecond.Id -Force -ErrorAction SilentlyContinue
+                    Start-Sleep -Seconds 1
+                }
+            }
+        } finally {
+            Stop-Process -Id $skipFirst.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     $folder = Join-Path $env:TEMP "openboard-ui-$theme-$([Guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Force -Path $folder | Out-Null
     $script:store = Join-Path $folder 'OpenBoard.sqlite'
@@ -123,6 +207,19 @@ foreach ($theme in @('light', 'dark')) {
         Keys 'ctrl+1'
         Wait 'overview-stats'
         Shot 'overview'
+    }
+
+    Step 'sidebar toggle and shortcut' {
+        Invoke-Ui 'titlebar-sidebar-toggle'
+        Gone 'spacebar-project-WEB'
+        if ((Ui get-property 'titlebar-sidebar-toggle' --property Name) -notmatch 'Show sidebar') {
+            throw 'The collapsed sidebar should offer Show sidebar'
+        }
+        Keys 'ctrl+s'
+        Wait 'spacebar-project-WEB'
+        if ((Ui get-property 'titlebar-sidebar-toggle' --property Name) -notmatch 'Hide sidebar') {
+            throw 'The pinned sidebar should offer Hide sidebar'
+        }
     }
 
     Step 'kanban board' {
@@ -241,6 +338,10 @@ foreach ($theme in @('light', 'dark')) {
         Invoke-Ui 'Swimlanes' --type MenuItem
         Invoke-Ui 'Label' --type MenuItem
         Start-Sleep -Milliseconds 400
+        Click 'lane-add-In Progress'
+        Wait 'new-task-field-In Progress'
+        Keys 'esc'
+        Gone 'new-task-field-In Progress'
         ShiftClick 'lane-add-In Progress' -HoverFirst
         Wait 'task-sheet'
         $statusVal = Ui get-property 'sheet-status' --property Name
@@ -271,6 +372,19 @@ foreach ($theme in @('light', 'dark')) {
         Invoke-Ui 'List' --type MenuItem
         Wait 'list-layout'
         Shot 'list'
+        $added = Agent add WEB 'Deleted from the list' --status todo --top
+        $row = "row-$($added.id)"
+        Wait $row 5000
+        Click $row
+        Wait 'panel-title'
+        Keys 'esc'
+        Gone 'panel-title'
+        Click $row
+        Wait 'panel-title'
+        Keys 'vk=0x2E' # Delete
+        Wait 'confirmation'
+        Invoke-Ui 'Delete Task' --type Button
+        Gone $row
         Invoke-Ui 'layout-menu'
         Invoke-Ui 'Kanban' --type MenuItem
         Wait 'board'
@@ -283,6 +397,24 @@ foreach ($theme in @('light', 'dark')) {
         Keys 'ctrl+4'
         Wait 'labels-page'
         Shot 'labels'
+    }
+
+    Step 'a label has its own right-click menu' {
+        Agent label-add WEB 'Throwaway' | Out-Null
+        Wait 'sidebar-label-Throwaway' 5000
+        # On 1024x768 CI displays the new label sits below the sidebar fold until scrolled into view.
+        Ui scroll-into-view 'sidebar-label-Throwaway' | Out-Null
+        Start-Sleep -Milliseconds 150
+        Ui click 'sidebar-label-Throwaway' --right | Out-Null
+        Wait 'label-menu-delete'
+        Shot 'label-menu' -Screen
+        Invoke-Ui 'label-menu-delete'
+        Wait 'confirmation'
+        Shot 'label-delete' -Screen
+        Invoke-Ui 'Delete Label' --type Button
+        Gone 'sidebar-label-Throwaway'
+        $web = @(Agent projects) | Where-Object { $_.key -eq 'WEB' }
+        if (-not $web) { throw 'Deleting a label deleted its project' }
     }
 
     Step 'search palette' {
@@ -422,6 +554,64 @@ foreach ($theme in @('light', 'dark')) {
         Invoke-Ui 'panel-close'
     }
 
+    Step 'attachments section' {
+        Keys 'ctrl+2'
+        Invoke-Ui 'card-WEB-7'
+        Wait 'panel-attachments'
+        Ui scroll-into-view 'panel-attachments' | Out-Null
+        Wait 'panel-attachments-empty'
+        Ui scroll-into-view 'panel-attachments-empty' | Out-Null
+        Shot 'attachments-empty'
+
+        $storeDir = Split-Path $script:store
+        $attDir = Join-Path $storeDir 'attachments'
+        New-Item -ItemType Directory -Force -Path $attDir | Out-Null
+        $pngBytes = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAiklEQVR42u3YMRqAIAyD0dzLlZN5YTdXXZ30s0Ap5R+y503QaNvPa+YIAAAAAAAAAPDIUcprwgK+iveCyLt4a4hGlm+B0OjytQhFKF+DUJTyVsRagN7lLYh1AF7l/yIAAAAAAIAPgJc4AoDfaATA9AdNipMyxVGfYlZJMWylmRZZpwEAAAAAAABDbt/7svrw/soiAAAAAElFTkSuQmCC')
+        $pngKey = '11111111111111111111111111111111.png'
+        $txtKey = '22222222222222222222222222222222.txt'
+        $pdfKey = '33333333333333333333333333333333.pdf'
+        [IO.File]::WriteAllBytes((Join-Path $attDir $pngKey), $pngBytes)
+        $txtBytes = [Text.Encoding]::UTF8.GetBytes("Quarterly notes sample`n")
+        [IO.File]::WriteAllBytes((Join-Path $attDir $txtKey), $txtBytes)
+
+        $exportPath = Join-Path $storeDir 'attachments-seed.json'
+        $cliOut = & $command --store $script:store export $exportPath 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "export failed: $cliOut" }
+        $doc = Get-Content $exportPath -Raw | ConvertFrom-Json
+        $webProject = @($doc.projects | Where-Object { $_.key -eq 'WEB' })[0]
+        if (-not $webProject) { throw 'could not find WEB project in export' }
+        $task7 = @($doc.tasks | Where-Object { $_.project_id -eq $webProject.id -and $_.number -eq 7 })[0]
+        if (-not $task7) { throw 'could not find WEB-7 in export' }
+        $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        $doc.attachments = @(
+            [pscustomobject]@{
+                id = 'att-shot-png'; task_id = $task7.id; filename = 'homepage-preview.png'
+                storage_key = $pngKey; mime_type = 'image/png'; size_bytes = $pngBytes.Length; created_at = $now - 3000
+            },
+            [pscustomobject]@{
+                id = 'att-shot-txt'; task_id = $task7.id; filename = 'quarterly-notes.txt'
+                storage_key = $txtKey; mime_type = 'text/plain'; size_bytes = $txtBytes.Length; created_at = $now - 2000
+            },
+            [pscustomobject]@{
+                id = 'att-shot-pdf'; task_id = $task7.id; filename = 'old-wireframe.pdf'
+                storage_key = $pdfKey; mime_type = 'application/pdf'; size_bytes = 2048; created_at = $now - 1000
+            }
+        )
+        $doc | ConvertTo-Json -Depth 20 | Set-Content -Path $exportPath -Encoding UTF8
+        $cliOut = & $command --store $script:store import $exportPath --replace --yes 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "import failed: $cliOut" }
+
+        Start-Sleep -Seconds 2
+        Invoke-Ui 'card-WEB-7'
+        Wait 'panel-attachment-att-shot-png' 10000
+        Wait 'panel-attachment-att-shot-txt' 10000
+        Wait 'panel-attachment-att-shot-pdf' 10000
+        Ui scroll-into-view 'panel-attachment-att-shot-pdf' | Out-Null
+        Start-Sleep -Milliseconds 500
+        Shot 'attachments-filled'
+        Invoke-Ui 'panel-close'
+    }
+
     Step 'export and import a file' {
         $file = $env:APP_PICK_FILE
         Invoke-Ui 'menu-file'
@@ -469,7 +659,7 @@ foreach ($theme in @('light', 'dark')) {
         $script:appId = 'OpenBoard Settings'
         try {
             Wait 'settings-window' 15000
-            foreach ($tab in 'general', 'appearance', 'sidebar', 'board', 'data', 'icon') {
+            foreach ($tab in 'general', 'appearance', 'sidebar', 'board', 'data', 'icon', 'connectors') {
                 Invoke-Ui "settings-tab-$tab"
                 Start-Sleep -Milliseconds 500
                 Shot "settings-$tab"
@@ -479,6 +669,7 @@ foreach ($theme in @('light', 'dark')) {
             Shot 'settings-search'
             Invoke-Ui 'settings-result-automaticBackups'
             Wait 'setting-backups'
+            Wait 'setting-backup-attachments'
             Invoke-Ui 'settings-tab-general'
         } finally {
             $script:appId = $script:main
@@ -487,6 +678,61 @@ foreach ($theme in @('light', 'dark')) {
 
     Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 1
+}
+
+if (Test-Path (Join-Path $App 'ar/OpenBoard.Core.resources.dll')) {
+    # Arabic RTL smoke pass verifying FlowDirection mirroring and stable AutomationIds
+    $script:theme = 'ar-rtl'
+    $script:shot = 0
+    $rtlFolder = Join-Path $env:TEMP "openboard-ui-ar-$([Guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Force -Path $rtlFolder | Out-Null
+    $script:store = Join-Path $rtlFolder 'OpenBoard.sqlite'
+    $env:APP_STORE = $script:store
+    $env:APP_SEED = '1'
+    $env:APP_SET = 'appearance=dark,launchPage=home,language=ar'
+    $rtlProcess = Start-Process -FilePath $exe -PassThru
+    $script:appId = "$($rtlProcess.Id)"
+    $script:window = $null
+    try {
+        Wait 'home-greeting' 30000
+        Wait 'home-task-WEB-4'
+        $rtlProcess.Refresh()
+        if ($rtlProcess.MainWindowHandle -ne [IntPtr]::Zero) {
+            $script:window = $rtlProcess.MainWindowHandle.ToInt64().ToString()
+            [OpenBoardTests.Window]::ShowWindowAsync($rtlProcess.MainWindowHandle, 3) | Out-Null
+        }
+        Shot 'home'
+        Step 'rtl board, panel, history, and language setting' {
+            Invoke-Ui 'spacebar-project-WEB'
+            Keys 'ctrl+2'
+            Wait 'board'
+            Wait 'card-WEB-7'
+            Shot 'board'
+            Invoke-Ui 'card-WEB-7'
+            Wait 'task-panel'
+            Shot 'task-panel'
+            Invoke-Ui 'panel-tab-history'
+            Wait 'panel-history'
+            Shot 'task-history'
+            Invoke-Ui 'menu-file'
+            Invoke-Ui 'command-settings'
+            $script:main = $script:appId
+            $script:appId = 'إعدادات OpenBoard'
+            try {
+                Wait 'settings-window' 15000
+                Wait 'setting-language'
+                Shot 'settings-general'
+            } finally {
+                $script:appId = $script:main
+            }
+        }
+    } catch {
+        Write-Host "FAIL ar-rtl launch`n$($_.Exception.Message)"
+        $script:failures += 'ar-rtl launch'
+    } finally {
+        Stop-Process -Id $rtlProcess.Id -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 1
+    }
 }
 
 if ($script:failures.Count -gt 0) {
