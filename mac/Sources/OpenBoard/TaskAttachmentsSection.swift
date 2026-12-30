@@ -57,7 +57,7 @@ struct TaskAttachmentsSection: View {
                 .opacity(isDropTargeted ? 0.8 : 0)
                 .allowsHitTesting(false)
         }
-        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: handleDrop)
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { Self.attach($0, to: task.id, model: model) }
     }
 
     private var dropPlaceholder: some View {
@@ -84,14 +84,14 @@ struct TaskAttachmentsSection: View {
         )
     }
 
-    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+    /// Attaches files dropped on a work item.
+    static func attach(_ providers: [NSItemProvider], to taskID: String, model: AppModel) -> Bool {
         let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
         guard !fileProviders.isEmpty else { return false }
-        let taskID = task.id
         Task {
             var urls: [URL] = []
             for provider in fileProviders {
-                if let url = await Self.loadFileURL(from: provider) {
+                if let url = await loadFileURL(from: provider) {
                     urls.append(url)
                 }
             }
@@ -117,7 +117,7 @@ struct TaskAttachmentsSection: View {
     }
 }
 
-private struct AttachmentRow: View {
+struct AttachmentRow: View {
     let model: AppModel
     let attachment: Attachment
 

@@ -313,6 +313,10 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         }
         "remove_attachment" => to_json(store.remove_attachment(a.get("id")?)),
         "attachment_path" => to_json(store.attachment_path(a.get("id")?)),
+        "comments" => to_json(store.comments(a.get("task_id")?)),
+        "add_comment" => to_json(store.add_comment(a.get("task_id")?, a.get("body")?)),
+        "edit_comment" => to_json(store.edit_comment(a.get("id")?, a.get("body")?)),
+        "delete_comment" => to_json(store.delete_comment(a.get("id")?)),
         "outside_links" => to_json(store.outside_links(a.get("task_id")?, a.get("connector")?)),
         "outside_link" => to_json(store.outside_link(a.get("connector")?, a.get("outside_id")?)),
         "connect_task" => to_json(store.connect_task(

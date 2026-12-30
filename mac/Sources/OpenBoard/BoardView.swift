@@ -462,7 +462,10 @@ private struct BoardCard: View, @MainActor Equatable {
         }
         .frame(height: isCollapsed ? 0 : nil, alignment: .top)
         .clipped()
-        .onTapGesture { model.selectedTaskID = task.id }
+        .onTapGesture {
+            // At once on the first click; the second one opens the page.
+            if NSApp.currentEvent?.clickCount == 2 { model.openIssue(task) } else { model.selectedTaskID = task.id }
+        }
         .contextMenu { TaskMenu(model: model, task: task) }
         .transaction { transaction in
             // The dropped card takes the lifted card's place at once; only the cards around it animate.

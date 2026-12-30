@@ -121,7 +121,8 @@ final class AppModel {
 
     var destination: Destination? = .home {
         didSet {
-            guard destination != oldValue else { return }
+            // The page an issue was opened from, picked again: back to it.
+            guard destination != oldValue else { isIssuePageOpen = false; return }
             boardDrag.leaveProject(model: self)
             selectedTaskID = nil
             addingTaskInLaneID = nil
@@ -137,7 +138,7 @@ final class AppModel {
     }
     var projectTab: ProjectTab = .workItems {
         didSet {
-            guard projectTab != oldValue else { return }
+            guard projectTab != oldValue else { isIssuePageOpen = false; return }
             selectedTaskID = nil
             addingTaskInLaneID = nil
         }
@@ -146,8 +147,25 @@ final class AppModel {
         didSet {
             if renamingTaskID != nil && renamingTaskID != selectedTaskID { renamingTaskID = nil }
             if panelTitleTaskID != nil && panelTitleTaskID != selectedTaskID { panelTitleTaskID = nil }
+            if selectedTaskID == nil { isIssuePageOpen = false }
         }
     }
+    /// The selected work item fills the page instead of showing in the side panel (`IssuePage.swift`).
+    var isIssuePageOpen = false {
+        didSet {
+            guard !isIssuePageOpen else { return }
+            issueTrail = []
+            issuePageFocus = nil
+        }
+    }
+    /// The issues the open one was reached through (a sub-issue, a link), for Back.
+    @ObservationIgnored var issueTrail: [String] = []
+    /// Whether the side panel showed the issue before its page opened, and shows it again after.
+    @ObservationIgnored var issueCameFromPanel = false
+    /// The field the page should put the caret in.
+    var issuePageFocus: IssuePageField?
+    /// Comments being written, by work item, kept while another page shows.
+    var commentDrafts: [String: String] = [:]
     /// The task whose title is being edited in place on its card or row.
     var renamingTaskID: String?
     /// The task whose title the side panel should select for typing, on pages whose rows have no field
@@ -375,7 +393,8 @@ final class AppModel {
 
     /// The task panel shows beside the page while a work item is selected on the Board tab or in All Issues.
     var showsInspector: Bool {
-        switch destination {
+        if isIssuePageOpen { return false }
+        return switch destination {
         case .project: (projectTab == .workItems || projectTab == .overview) && selectedTask != nil
         case .home, .allIssues: selectedTask != nil
         case .allProjects, nil: false

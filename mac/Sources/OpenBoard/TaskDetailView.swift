@@ -31,7 +31,7 @@ struct TaskPanel: View {
             HStack(spacing: 8) {
                 GlassTabs(selection: $tab, options: Tab.allCases.map { ($0, $0 == .details ? String(localized: "Details") : String(localized: "History")) })
                 Button {
-                    model.openInSheet(task)
+                    model.openIssue(task)
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 11, weight: .semibold))
@@ -41,7 +41,7 @@ struct TaskPanel: View {
                 }
                 .buttonStyle(.plain)
                 .focusEffectDisabled()
-                .help("Open in a Larger Window (⌘O)")
+                .help("Open as a Page (⌘O)")
                 Button {
                     model.selectedTaskID = nil
                 } label: {
@@ -79,12 +79,15 @@ struct TaskPanel: View {
     }
 }
 
+/// Edits a work item: in the side panel, or as a page of its own (`IssuePage.swift`). Both share how
+/// edits are kept and saved.
 struct TaskDetailView: View {
     let model: AppModel
     let task: TaskItem
-    @ViewState private var draft: TaskItem
+    var isPage = false
+    @ViewState var draft: TaskItem
     /// The title when typing in it began: what Escape puts back.
-    @ViewState private var titleBeforeTyping: String?
+    @ViewState var titleBeforeTyping: String?
     /// Title, notes, and commit ID save when you pause, press Return, click ✓, or leave the field, not per key.
     @ViewState private var pendingTextSave: Task<Void, Never>?
     /// How long typing must pause before text fields save on their own.
@@ -93,13 +96,18 @@ struct TaskDetailView: View {
     @ViewState private var visibleHeight: CGFloat = 0
     @ViewState private var notesTop: CGFloat = 0
 
-    init(model: AppModel, task: TaskItem) {
+    @ViewState var pageWidth: CGFloat = 0
+    @ViewState var isLinkingCommit = false
+    @ViewState var isDropTargeted = false
+
+    init(model: AppModel, task: TaskItem, isPage: Bool = false) {
         self.model = model
         self.task = task
+        self.isPage = isPage
         _draft = State(initialValue: task)
     }
 
-    private var lanes: [Lane] {
+    var lanes: [Lane] {
         model.lanes(forProject: task.projectId)
     }
 
@@ -116,7 +124,7 @@ struct TaskDetailView: View {
         }
     }
 
-    private static let top = "top"
+    static let top = "top"
     nonisolated private static let content = "TaskDetailContent"
     /// The room under the notes editor's top, less its group's and the page's bottom padding.
     private var notesRoom: CGFloat { floor(visibleHeight - notesTop - 24) }
@@ -124,32 +132,41 @@ struct TaskDetailView: View {
         ofSize: NSFont.preferredFont(forTextStyle: .title3).pointSize, weight: .semibold
     )
 
-    private var details: some View {
+    /// The title, in the panel's size or the page's.
+    func titleField(font: NSFont) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            PlainTextField(
+                placeholder: String(localized: "Title"), text: $draft.title, font: font, wraps: true,
+                selectsAll: model.panelTitleTaskID == task.id,
+                onSubmit: saveTitle,
+                // Like Escape in a rename on the board, Escape puts back the title from before the
+                // typing, even saved after a pause. With nothing to put back it closes the panel.
+                onCancel: isTitleUnchanged ? nil : {
+                    draft.title = titleBeforeTyping ?? task.title
+                    saveText()
+                },
+                onBeginEditing: { titleBeforeTyping = task.title },
+                onEndEditing: {
+                    titleBeforeTyping = nil
+                    saveText()
+                },
+                onSelectAll: { model.panelTitleTaskID = nil }
+            )
+            if isTitleUnsaved { SaveTextButton(action: saveTitle) }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if isPage { pageDetails } else { panelDetails }
+    }
+
+    private var panelDetails: some View {
         ScrollView {
             VStack(spacing: 10) {
                 GlassGroup {
                     VStack(alignment: .leading, spacing: 8) {
                         breadcrumb
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            PlainTextField(
-                                placeholder: String(localized: "Title"), text: $draft.title, font: Self.titleFont, wraps: true,
-                                selectsAll: model.panelTitleTaskID == task.id,
-                                onSubmit: saveTitle,
-                                // Like Escape in a rename on the board, Escape puts back the title from before the
-                                // typing, even saved after a pause. With nothing to put back it closes the panel.
-                                onCancel: isTitleUnchanged ? nil : {
-                                    draft.title = titleBeforeTyping ?? task.title
-                                    saveText()
-                                },
-                                onBeginEditing: { titleBeforeTyping = task.title },
-                                onEndEditing: {
-                                    titleBeforeTyping = nil
-                                    saveText()
-                                },
-                                onSelectAll: { model.panelTitleTaskID = nil }
-                            )
-                            if isTitleUnsaved { SaveTextButton(action: saveTitle) }
-                        }
+                        titleField(font: Self.titleFont)
                     }
                     .padding(12)
                 }
@@ -243,7 +260,9 @@ struct TaskDetailView: View {
                             onFocusChange: { isFocused in if !isFocused { saveText() } },
                             onPasteImage: { tempURL, filename in
                                 model.attachFile(at: tempURL, to: task.id, filename: filename)?.storageKey
-                            }
+                            },
+                            attachmentsFolder: model.attachmentsFolder,
+                            documentID: task.id
                         )
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.content)).minY } action: { notesTop = $0 }
                     }
@@ -257,6 +276,10 @@ struct TaskDetailView: View {
         }
         .scrollIndicators(.never)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
+    }
+
+    private var details: some View {
+        content
         // Menus, switches, and dates save at once (with any typing so far); typing saves after a pause.
         .onChange(of: draft) {
             var others = draft
@@ -291,7 +314,7 @@ struct TaskDetailView: View {
     }
 
     /// Who holds the task. Agents claim; here a person can only hand a held task back.
-    @ViewBuilder private var agentControl: some View {
+    @ViewBuilder var agentControl: some View {
         if task.agentSession.holds {
             Menu {
                 Button("Release from \(task.agent)") { model.releaseTask(task) }
@@ -327,7 +350,7 @@ struct TaskDetailView: View {
         }
     }
 
-    private func saveText() {
+    func saveText() {
         saveText(from: task)
     }
 
@@ -375,7 +398,7 @@ struct TaskDetailView: View {
         .foregroundStyle(.secondary)
     }
 
-    private var labelEditor: some View {
+    var labelEditor: some View {
         HStack(spacing: 6) {
             let selected = model.labels(of: task)
             if selected.isEmpty {
@@ -405,7 +428,7 @@ struct TaskDetailView: View {
         .padding(.vertical, 6)
     }
 
-    private var laneSelection: Binding<String> {
+    var laneSelection: Binding<String> {
         Binding(
             get: { task.laneId },
             set: { laneID in
@@ -447,13 +470,10 @@ struct TaskHistoryView: View {
     }
 }
 
-private struct ChangeRow: View {
-    let model: AppModel
-    let change: TaskChange
-    @ViewState private var isHovered = false
-
-    private var symbol: String {
-        switch change.field {
+/// How each kind of change shows, in the panel's History and a page's Activity.
+extension TaskChange {
+    var symbol: String {
+        switch field {
         case "created": "plus.circle"
         case "title": "textformat"
         case "notes": "text.alignleft"
@@ -469,13 +489,14 @@ private struct ChangeRow: View {
         case "agent": "sparkles"
         case "deleted": "trash"
         case "links": "link"
+        case "parent": "list.bullet.indent"
         case "attachments": "paperclip"
         default: "pencil"
         }
     }
 
-    private var title: String {
-        switch change.field {
+    var title: String {
+        switch field {
         case "created": String(localized: "Created")
         case "title": String(localized: "Title")
         case "notes": String(localized: "Notes")
@@ -492,18 +513,25 @@ private struct ChangeRow: View {
         case "agent": String(localized: "Agent")
         case "deleted": String(localized: "Deleted")
         case "links": String(localized: "Links")
+        case "parent": String(localized: "Parent")
         case "attachments": String(localized: "Attachments")
-        default: change.field.prefix(1).uppercased() + change.field.dropFirst()
+        default: field.prefix(1).uppercased() + field.dropFirst()
         }
     }
+}
+
+private struct ChangeRow: View {
+    let model: AppModel
+    let change: TaskChange
+    @ViewState private var isHovered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: symbol)
+                Image(systemName: change.symbol)
                     .foregroundStyle(.secondary)
                     .frame(width: 16)
-                Text(title)
+                Text(change.title)
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 if change.seq > 0 && change.field != "created" && (isHovered || change.field == "deleted") {
@@ -614,7 +642,7 @@ private struct TaskLinksSection: View {
     }
 }
 
-private struct LinkRow: View {
+struct LinkRow: View {
     let model: AppModel
     let task: TaskItem
     let link: ItemLink
@@ -661,7 +689,7 @@ private struct LinkRow: View {
         HStack(spacing: 8) {
             Button {
                 if let targetTask {
-                    model.open(targetTask)
+                    model.follow(targetTask)
                 } else if let webURL {
                     NSWorkspace.shared.open(webURL)
                 }
@@ -710,7 +738,7 @@ struct GlassGroup<Content: View>: View {
 /// Details and History as a glass track with a sliding selection, like the sidebar's glass controls.
 /// A menu picker drawn as a glass capsule showing the current value. The options are a regular picker
 /// inside the menu, so they keep their checkmarks and keyboard handling.
-private struct GlassPicker<Value: Hashable, Options: View, Current: View>: View {
+struct GlassPicker<Value: Hashable, Options: View, Current: View>: View {
     let title: String
     @Binding var selection: Value
     @ViewBuilder let options: () -> Options
@@ -746,7 +774,7 @@ private struct GlassPicker<Value: Hashable, Options: View, Current: View>: View 
 }
 
 /// ✓ beside a title or notes with unsaved typing.
-private struct SaveTextButton: View {
+struct SaveTextButton: View {
     let action: () -> Void
 
     var body: some View {
@@ -807,7 +835,7 @@ struct PropertyRow<Control: View>: View {
 
 /// Where a connector tied this work item to an outside one: a chip per link, the same for every
 /// connector, opening the outside item when it has an address.
-private struct OutsideLinkChips: View {
+struct OutsideLinkChips: View {
     let links: [OutsideLink]
 
     var body: some View {

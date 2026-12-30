@@ -232,7 +232,6 @@ struct AllIssuesView: View {
                         ForEach(group.tasks, id: \.id) { task in
                             WorkItemRow(model: model, task: task, showsProject: grouping != .project, isEditable: true)
                                 .tag(task.id)
-                                .contextMenu { TaskMenu(model: model, task: task) }
                         }
                     }
                 } header: {
@@ -240,6 +239,7 @@ struct AllIssuesView: View {
                 }
             }
         }
+        .opensIssues(in: model)
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
         .background(UnpinnedListHeaders())

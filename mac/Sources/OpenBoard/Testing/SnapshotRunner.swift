@@ -97,6 +97,7 @@ enum SnapshotRunner {
 
         // Only the pages across projects and the sidebar, for a quick look.
         if ProcessInfo.processInfo.environment["APP_SNAPSHOT_PAGES"] == "1" {
+            await checkIssuePage(model: model, window: window, output: output)
             await checkAllProjectPages(model: model, window: window, output: output)
             pages = pages.filter { ["issues", "issues-inspector", "projects", "list"].contains($0.name) }
             for page in pages {
@@ -160,6 +161,8 @@ enum SnapshotRunner {
         await checkSavedLongNotes(model: model, window: window)
         await checkPanelNotesFill(model: model, window: window, output: output)
         await checkItemLinks(model: model, window: window, output: output)
+        // Late: it writes its own notes over a sample item's.
+        await checkIssuePage(model: model, window: window, output: output)
 
         await setUpConnectors(model: model, window: window, output: output)
         if let project = model.projects.first {
@@ -399,7 +402,7 @@ enum SnapshotRunner {
         model.projectTab = .workItems
         model.selectedTaskID = task.id
         try? await Task.sleep(for: .milliseconds(500))
-        press("o", [.command])
+        press("o", [.command, .shift], keyCode: 31)
         try? await Task.sleep(for: .milliseconds(900))
         guard let sheet = window.attachedSheet else {
             log("EDIT no sheet")
@@ -1033,16 +1036,20 @@ enum SnapshotRunner {
 
     /// Sends a key press through the main menu, as the keyboard would.
     static func press(_ key: String, _ modifiers: NSEvent.ModifierFlags, keyCode: UInt16 = 0) {
-        // A real Shift key press carries the shifted character ("A" for ⇧⌘A).
-        let typed = modifiers.contains(.shift) ? key.uppercased() : key
         // The app may not be frontmost while another app has focus; the visible main window still takes the key.
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
               let event = NSEvent.keyEvent(
                   with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
-                  windowNumber: window.windowNumber, context: nil, characters: typed, charactersIgnoringModifiers: typed,
+                  windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
                   isARepeat: false, keyCode: keyCode
               )
         else { return }
+        // With Shift only an event made from the key itself carries the characters AppKit matches.
+        var pressed = event
+        if modifiers.contains(.shift), let real = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true) {
+            real.flags = CGEventFlags(rawValue: UInt64(modifiers.rawValue))
+            pressed = NSEvent(cgEvent: real) ?? event
+        }
         // AppKit updates menus before matching a real key press; SwiftUI refreshes its items then.
         func update(_ menu: NSMenu) {
             menu.delegate?.menuNeedsUpdate?(menu)
@@ -1050,7 +1057,14 @@ enum SnapshotRunner {
             for item in menu.items { if let submenu = item.submenu { update(submenu) } }
         }
         NSApp.mainMenu.map(update)
-        let handled = NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+        let handled = NSApp.mainMenu?.performKeyEquivalent(with: pressed) ?? false
+        if !handled {
+            // Which item should have taken it, and why it didn't.
+            func items(_ menu: NSMenu) -> [NSMenuItem] { menu.items.flatMap { [$0] + ($0.submenu.map(items) ?? []) } }
+            for item in NSApp.mainMenu.map(items) ?? [] where item.keyEquivalent.lowercased() == key.lowercased() && !key.isEmpty {
+                log("KEY candidate \(item.title) \(item.keyEquivalent) \(item.keyEquivalentModifierMask.rawValue) enabled \(item.isEnabled)")
+            }
+        }
         log("KEY \(modifiers.contains(.control) ? "⌃" : "")\(modifiers.contains(.option) ? "⌥" : "")\(modifiers.contains(.shift) ? "⇧" : "")\(modifiers.contains(.command) ? "⌘" : "")\(key): handled \(handled)")
     }
 
@@ -1579,6 +1593,179 @@ enum SnapshotRunner {
             model.isShowingProjectList = false
             try? await Task.sleep(for: .milliseconds(400))
         }
+        model.destination = before
+    }
+
+    /// An issue as a page, with everything it can show. Logs `ISSUE` lines and saves `issue-page*.png`.
+    private static func checkIssuePage(model: AppModel, window: NSWindow, output: URL) async {
+        func check(_ name: String, _ passed: Bool) {
+            log("ISSUE \(name) \(passed ? "ok" : "FAIL")")
+            if !passed { failures += 1 }
+        }
+        func pause(_ milliseconds: Int = 700) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
+        func scroll(toEnd: Bool) {
+            for view in views(in: window.contentView, of: NSScrollView.self) where !(view is MarkdownScrollView) {
+                guard let document = view.documentView, document.frame.height > view.contentSize.height, view.frame.width > 600 else { continue }
+                view.contentView.scroll(to: NSPoint(x: 0, y: toEnd ? document.frame.height - view.contentSize.height : 0))
+                view.reflectScrolledClipView(view.contentView)
+            }
+        }
+        guard let project = model.projects.first,
+              let task = model.tasks(forProject: project.id).first(where: { $0.status == .doing })
+                  ?? model.tasks(forProject: project.id).first(where: { $0.status == .todo }),
+              let other = model.tasks(forProject: project.id).first(where: { $0.id != task.id && $0.status != .done })
+        else { return check("sample tasks", false) }
+        if task.status != .doing { model.setStatus(.doing, of: task) }
+        let before = model.destination
+        model.destination = .project(project.id)
+        model.projectTab = .workItems
+
+        // A picture in the notes.
+        let picture = FileManager.default.temporaryDirectory.appending(path: "openboard-issue-page.png")
+        let image = NSImage(size: NSSize(width: 900, height: 300), flipped: false) { rect in
+            NSGradient(starting: .systemIndigo, ending: .systemTeal)?.draw(in: rect, angle: 20)
+            return true
+        }
+        if let data = image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:]) {
+            try? data.write(to: picture)
+        }
+        let key = model.attachFile(at: picture, to: task.id)?.storageKey ?? ""
+        var edited = model.findTask(byID: task.id) ?? task
+        edited.notes = """
+        ## What
+        The page should read like a **document**, with [a link](<https://example.com/some page>) and `code`.
+
+        - Notes show without a box
+        - [ ] Something to do
+        - [x] Something done
+
+        ![A picture](attachments/\(key))
+
+        +++ Steps to reproduce
+        1. Open the board
+        2. Look at the card
+        +++
+
+        ## Why
+        Long notes are hard to read in a narrow panel.
+        """
+        model.save(edited, from: model.findTask(byID: task.id) ?? task)
+        for title in ["Write the outline", "Pick the colors", "Send it for review"] { model.addSubIssue(titled: title, to: task) }
+        if let child = model.subIssues(of: task).first { model.setStatus(.done, of: child) }
+        model.commentDrafts[task.id] = "Tried this on the big board: **much easier** to read.\n\n- Try it with the sidebar hidden"
+        model.sendComment(on: task)
+        model.selectedTaskID = nil
+
+        model.selectedTaskID = task.id
+        await pause()
+        press("o", [.command])
+        await pause()
+        check("⌘O opens the page", model.isIssuePageOpen && !model.showsInspector)
+        for (mode, appearance) in modes {
+            NSApp.appearance = NSAppearance(named: appearance)
+            scroll(toEnd: false)
+            await pause()
+            capture(window, to: output.appending(path: "issue-page-\(mode).png"))
+            scroll(toEnd: true)
+            await pause()
+            capture(window, to: output.appending(path: "issue-page-activity-\(mode).png"))
+        }
+        // The notes fold and unfold from their triangle.
+        if let notes = views(in: window.contentView, of: MarkdownTextView.self).first(where: { $0.string.contains("Steps to reproduce") }) {
+            let folded = notes.enclosingScrollView?.frame.height ?? 0
+            (notes.delegate as? MarkdownEditor.Coordinator)?.toggleSection(0)
+            await pause()
+            let opened = notes.enclosingScrollView?.frame.height ?? 0
+            check("a section unfolds (\(Int(folded)) to \(Int(opened)))", opened > folded + 20)
+            scroll(toEnd: false)
+            await pause(300)
+            capture(window, to: output.appending(path: "issue-page-unfolded-dark.png"))
+        } else { check("notes on the page", false) }
+
+        // A field gets the caret from its command.
+        press("c", [.command, .control])
+        await pause()
+        let field = window.firstResponder as? MarkdownTextView
+        check("⌃⌘C puts the caret in the comment field", field?.string.isEmpty == true)
+        let count = model.comments(on: task).count
+        field?.insertText("From the keyboard", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await pause(300)
+        // As the window gets it: the field has the key before the menu's Mark as Done.
+        if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                                        isARepeat: false, keyCode: 36) {
+            log("ISSUE ⌘↩ taken by the window \(window.performKeyEquivalent(with: event))")
+        }
+        await pause()
+        check("⌘↩ sends the comment and leaves the issue alone",
+              model.comments(on: task).count == count + 1 && model.findTask(byID: task.id)?.status == .doing)
+        press("n", [.command, .option])
+        await pause()
+        check("⌥⌘N puts the caret in a sub-issue field", window.firstResponder is NSTextView && !(window.firstResponder is MarkdownTextView))
+        window.makeFirstResponder(nil)
+
+        model.follow(other)
+        await pause()
+        check("a link opens on the page", model.isIssuePageOpen && model.selectedTaskID == other.id)
+        capture(window, to: output.appending(path: "issue-page-plain-dark.png"))
+        model.closeIssue()
+        await pause(300)
+        check("Back to the first issue", model.isIssuePageOpen && model.selectedTaskID == task.id)
+        let frame = window.frame
+        window.setFrame(NSRect(x: frame.minX, y: frame.minY, width: 860, height: frame.height), display: true)
+        await pause()
+        capture(window, to: output.appending(path: "issue-page-narrow-dark.png"))
+        window.setFrame(frame, display: true)
+        model.closeIssue()
+        await pause(300)
+        check("Back to the board, panel open", !model.isIssuePageOpen && model.showsInspector)
+        model.selectedTaskID = nil
+
+        // Clicks on a card and on rows, away from the title, where a double-click renames.
+        func click(_ location: NSPoint, times: Int) async {
+            for (type, count) in (1...times).flatMap({ [(NSEvent.EventType.leftMouseDown, $0), (.leftMouseUp, $0)] }) {
+                if let event = NSEvent.mouseEvent(
+                    with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: type == .leftMouseUp ? 0 : 1
+                ) { NSApp.postEvent(event, atStart: false) }
+                await pause(40)
+            }
+            await pause()
+        }
+        model.defaults.set(WorkLayout.kanban.rawValue, forKey: SettingKey.workLayout)
+        await pause()
+        if let card = model.boardDrag.geometry.cards[task.id], let content = window.contentView {
+            let board = model.boardDrag.testBoardFrame
+            await click(NSPoint(x: board.minX + card.maxX - 6, y: content.bounds.height - board.minY - card.maxY + 6), times: 2)
+            check("a double-click on a card", model.isIssuePageOpen && model.selectedTaskID == task.id)
+        } else { check("a card to click", false) }
+        model.selectedTaskID = nil
+        // Lists take clicks only in the active app, which this one can't always become.
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        await pause()
+        if !window.isKeyWindow { log("ISSUE rows not clicked: the window isn't key") }
+        model.defaults.set(WorkLayout.list.rawValue, forKey: SettingKey.workLayout)
+        for destination in window.isKeyWindow ? [Destination.project(project.id), .allIssues] : [] {
+            model.go(to: destination)
+            model.selectedTaskID = task.id
+            await pause()
+            let table = views(in: window.contentView, of: NSTableView.self).first { $0.numberOfRows > 1 && $0.frame.width > 400 }
+            guard let table, table.selectedRow >= 0 else { check("a list to click", false); continue }
+            table.scrollRowToVisible(table.selectedRow)
+            // Right of the title.
+            let row = table.rect(ofRow: table.selectedRow)
+            let point = table.convert(NSPoint(x: row.minX + row.width * 0.5, y: row.midY), to: nil)
+            model.selectedTaskID = nil
+            await pause()
+            await click(point, times: 1)
+            check("a click selects a row", model.selectedTaskID == task.id && !model.isIssuePageOpen)
+            await click(point, times: 2)
+            check("a double-click opens it", model.selectedTaskID == task.id && model.isIssuePageOpen)
+            model.selectedTaskID = nil
+        }
+        model.defaults.set(WorkLayout.kanban.rawValue, forKey: SettingKey.workLayout)
+        NSApp.appearance = NSAppearance(named: .aqua)
         model.destination = before
     }
 

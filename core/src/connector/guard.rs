@@ -14,8 +14,8 @@ fn needs(tool: &str) -> Option<Permission> {
         "list_projects" | "list_tasks" | "get_task" | "search_tasks" | "get_history" | "list_connections"
         | "list_attachments" | "list_time" | "export_data" => Permission::Read,
         "create_task" | "create_tasks" | "update_task" | "claim_task" | "release_task" | "archive_task"
-        | "restore_task" | "link_task" | "unlink_task" | "add_attachment" | "remove_attachment" | "restore_change"
-        | "log_time" | "start_timer" | "stop_timer" => Permission::WriteTasks,
+        | "restore_task" | "link_task" | "unlink_task" | "comment_task" | "add_attachment" | "remove_attachment"
+        | "restore_change" | "log_time" | "start_timer" | "stop_timer" => Permission::WriteTasks,
         "connect_task" | "set_connection_state" | "disconnect_task" => Permission::Links,
         "create_project" | "update_project" | "create_lane" | "update_lane" | "create_label" | "update_label"
         | "create_module" | "update_module" => Permission::Create,

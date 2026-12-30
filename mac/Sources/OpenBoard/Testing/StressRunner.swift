@@ -79,6 +79,11 @@ enum StressRunner {
             await openAndClose { model.isManagingProjects = true } close: { model.isManagingProjects = false }
             await openAndClose { model.archiveProjectID = context.project.id } close: { model.archiveProjectID = nil }
         },
+        Action(name: "page", isEveryday: false) { context in
+            let model = context.model
+            guard let task = model.tasks(forProject: context.project.id).first(where: { !$0.notes.isEmpty }) else { return }
+            await openAndClose { model.openIssue(task) } close: { model.closeIssue() }
+        },
         Action(name: "sidebar", isEveryday: false) { context in
             await openAndClose { context.model.toggleSidebar() } close: { context.model.toggleSidebar() }
         },

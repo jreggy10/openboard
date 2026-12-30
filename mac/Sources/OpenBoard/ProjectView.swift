@@ -490,7 +490,6 @@ struct ListLayoutView: View {
                     ForEach(tasks, id: \.id) { task in
                         WorkItemRow(model: model, task: task)
                             .tag(task.id)
-                            .contextMenu { TaskMenu(model: model, task: task) }
                     }
                 } header: {
                     HStack(spacing: 8) {
@@ -515,6 +514,7 @@ struct ListLayoutView: View {
                 }
             }
         }
+        .opensIssues(in: model)
         .listStyle(.inset)
         // The page card shows through, as behind the Kanban lanes; the list's own background is
         // the system's control color, much darker than the page in dark mode.

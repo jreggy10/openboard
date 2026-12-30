@@ -138,6 +138,12 @@ struct PaletteCommand: Identifiable {
         if let task = model.selectedTask {
             let id = model.identifier(of: task)
             commands += [
+                PaletteCommand(id: "task-open", title: String(localized: "Open \(id)"), symbol: "doc.text", shortcut: "⌘O",
+                               keywords: "issue page full") { $0.openIssue(task) },
+                PaletteCommand(id: "task-comment", title: String(localized: "Add Comment to \(id)"), symbol: "text.bubble", shortcut: "⌃⌘C",
+                               keywords: "reply note say") { $0.openIssue(task, focus: .comment) },
+                PaletteCommand(id: "task-sub-issue", title: String(localized: "Add Sub-Issue to \(id)"), symbol: "list.bullet.indent", shortcut: "⌥⌘N",
+                               keywords: "child subtask parent") { $0.openIssue(task, focus: .subIssue) },
                 PaletteCommand(id: "task-rename", title: String(localized: "Rename \(id)"), symbol: "pencil", shortcut: "⇧⌘R",
                                keywords: "title task") { $0.beginRename(task) },
                 PaletteCommand(id: "task-add-link", title: String(localized: "Add Link to \(id)…"), symbol: "link", shortcut: "⌘L",

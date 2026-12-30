@@ -6,6 +6,7 @@ mod apply;
 mod attachments;
 pub mod cli;
 mod clock;
+mod comments;
 pub mod connector;
 mod db;
 mod discard;
@@ -22,6 +23,7 @@ mod store;
 mod transfer;
 
 pub use attachments::AttachmentCopies;
+pub use comments::Comment;
 pub use error::CoreError;
 pub use git::{CommitDetails, GitCommit};
 pub use linear_import::{LinearImportProject, LinearImportSummary};

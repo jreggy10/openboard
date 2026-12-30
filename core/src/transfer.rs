@@ -7,6 +7,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::attachments;
+use crate::comments::{self, Comment};
 use crate::db;
 use crate::error::CoreError;
 use crate::model::{
@@ -100,6 +101,9 @@ pub(crate) struct ExportFile {
     /// Version 17: logged time. A running timer stays on its device, like a claim.
     #[serde(default)]
     pub(crate) time_entries: Vec<TimeEntry>,
+    /// This fork's own, without a version of its own (see `comments.rs`).
+    #[serde(default)]
+    pub(crate) comments: Vec<Comment>,
 }
 
 pub(crate) fn export(connection: &Connection) -> Result<String, CoreError> {
@@ -142,6 +146,10 @@ fn build_export_file(connection: &Connection, only: Option<&str>) -> Result<Expo
         .into_iter()
         .filter(|entry| entry.ended_at.is_some() && exported_task_ids.contains(entry.task_id.as_str()))
         .collect();
+    let comments = comments::all(connection, None)?
+        .into_iter()
+        .filter(|c| exported_task_ids.contains(c.task_id.as_str()))
+        .collect();
     Ok(ExportFile {
         format: FORMAT.into(),
         version: VERSION,
@@ -158,6 +166,7 @@ fn build_export_file(connection: &Connection, only: Option<&str>) -> Result<Expo
         outside_links,
         attachments,
         time_entries,
+        comments,
     })
 }
 
@@ -416,7 +425,7 @@ pub(crate) fn load(
     if mode == ImportMode::Replace {
         record_replaced(&transaction, file)?;
         transaction.execute_batch(
-            "DELETE FROM task_time_entry; DELETE FROM attachment; DELETE FROM outside_link; DELETE FROM item_link; DELETE FROM task_change; DELETE FROM pin; DELETE FROM task; DELETE FROM label; \
+            "DELETE FROM comment; DELETE FROM task_time_entry; DELETE FROM attachment; DELETE FROM outside_link; DELETE FROM item_link; DELETE FROM task_change; DELETE FROM pin; DELETE FROM task; DELETE FROM label; \
              DELETE FROM cycle; DELETE FROM module; DELETE FROM lane; DELETE FROM project;",
         )?;
     }
@@ -608,6 +617,7 @@ pub(crate) fn load(
             Attachment { filename: attachment.filename.trim().to_string(), mime_type, ..attachment.clone() };
         db::write_attachment(&transaction, &normalized)?;
     }
+    comments::load(&transaction, &file.comments)?;
     transaction.commit()?;
 
     Ok(ImportSummary { projects: file.projects.len() as u32, tasks: file.tasks.len() as u32 })

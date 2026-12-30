@@ -8,6 +8,8 @@ import SwiftUI
 /// Covered: `#` headings, `-`/`*`/`+` bullets, numbered lists, `- [ ]` and `- [x]` checklists, `>`
 /// quotes, fenced code, `---` rules, and inline **bold**, *italic*, `code`, ~~strikethrough~~, and
 /// [links](https://example.com). ⌘B and ⌘I wrap the selection in bold or italic markers.
+/// `+++ Title` to `+++` is a section that folds, as Linear writes them, and an attached image on a line
+/// of its own shows as the picture (`MarkdownBlocks.swift`).
 struct MarkdownEditor: NSViewRepresentable {
     @Binding var text: String
     var placeholder = ""
@@ -21,6 +23,17 @@ struct MarkdownEditor: NSViewRepresentable {
     /// Called when an image is pasted from the clipboard: receives a temporary PNG file URL and a
     /// suggested filename, and returns the stored attachment `storage_key` on success.
     var onPasteImage: ((URL, String) -> String?)? = nil
+    /// Where `![…](attachments/…)` finds its file; without it images stay Markdown.
+    var attachmentsFolder: URL?
+    /// Roomier lines, for a page read like a document.
+    var isRoomy = false
+    var isEditable = true
+    /// Whose text this is: another one starts with its sections folded.
+    var documentID = ""
+    /// Takes the keyboard whenever it changes.
+    var focusRequest = 0
+    /// ⌘↩ while typing.
+    var onCommandReturn: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -52,7 +65,11 @@ struct MarkdownEditor: NSViewRepresentable {
         view.string = text
         view.typingAttributes = MarkdownStyler.baseAttributes
 
-        let scroll = NSScrollView()
+        let scroll = MarkdownScrollView()
+        scroll.passesScrolling = maxHeight == nil
+        view.isEditable = isEditable
+        context.coordinator.focusRequest = focusRequest
+        context.coordinator.documentID = documentID
         scroll.documentView = view
         scroll.drawsBackground = false
         // The theme can differ from the system's scheme; the text view resolves its label colors
@@ -76,6 +93,7 @@ struct MarkdownEditor: NSViewRepresentable {
               let width = proposal.width, width > 0
         else { return nil }
         container.size = NSSize(width: width - view.textContainerInset.width * 2, height: .greatestFiniteMagnitude)
+        context.coordinator.widthChanged(to: container.size.width)
         layout.ensureLayout(for: container)
         let content = layout.usedRect(for: container).height + view.textContainerInset.height * 2 + 6
         let height = min(max(ceil(content), minHeight), maxHeight ?? .greatestFiniteMagnitude)
@@ -84,6 +102,11 @@ struct MarkdownEditor: NSViewRepresentable {
         if view.frame.height != document {
             view.frame.size.height = document
         }
+        // SwiftUI also asks about widths it won't use: pictures stay sized for the one it has.
+        if scroll.contentSize.width > 0, abs(scroll.contentSize.width - width) > 0.5 {
+            container.size.width = scroll.contentSize.width - view.textContainerInset.width * 2
+            context.coordinator.widthChanged(to: container.size.width)
+        }
         return CGSize(width: width, height: height)
     }
 
@@ -91,8 +114,22 @@ struct MarkdownEditor: NSViewRepresentable {
         context.coordinator.parent = self
         scroll.appearance = NSAppearance(named: context.environment.colorScheme == .dark ? .darkAqua : .aqua)
         scroll.hasVerticalScroller = maxHeight != nil
+        (scroll as? MarkdownScrollView)?.passesScrolling = maxHeight == nil
         guard let view = scroll.documentView as? MarkdownTextView else { return }
         view.placeholder = placeholder
+        view.isEditable = isEditable
+        if context.coordinator.documentID != documentID {
+            context.coordinator.documentID = documentID
+            context.coordinator.openSections = []
+        }
+        if context.coordinator.focusRequest != focusRequest {
+            context.coordinator.focusRequest = focusRequest
+            DispatchQueue.main.async { [weak view] in
+                guard let view else { return }
+                view.window?.makeFirstResponder(view)
+                view.showCaretInPage()
+            }
+        }
         if !view.hasMarkedText(), view.string != text {
             let selection = view.selectedRanges
             // New text from outside (another work item, an agent): the old undo steps no longer fit it.
@@ -110,6 +147,11 @@ struct MarkdownEditor: NSViewRepresentable {
         weak var view: MarkdownTextView?
         /// The paragraphs shown as raw Markdown: those under the selection while the editor is focused.
         private var activeRange: NSRange?
+        /// The folding sections that are open, by their place in the text.
+        var openSections: Set<Int> = []
+        var documentID = ""
+        var focusRequest = 0
+        private var width: CGFloat = 0
 
         init(_ parent: MarkdownEditor) { self.parent = parent }
 
@@ -117,6 +159,23 @@ struct MarkdownEditor: NSViewRepresentable {
             // An input method is still composing: wait for the committed text.
             guard let view, !view.hasMarkedText() else { return }
             parent.text = view.string
+            restyle()
+            view.showCaretInPage()
+        }
+
+        /// Images are as wide as the text, so they are laid out again when it gets wider or narrower.
+        func widthChanged(to newWidth: CGFloat) {
+            guard abs(newWidth - width) > 0.5 else { return }
+            width = newWidth
+            if view?.string.contains("](attachments/") == true { restyle(resizes: false) }
+        }
+
+        func toggleSection(_ index: Int) {
+            guard let view else { return }
+            let isOpening = openSections.remove(index) == nil
+            if isOpening { openSections.insert(index) }
+            // A caret inside would hold the section open.
+            if !isOpening, view.isFocused { view.window?.makeFirstResponder(nil) }
             restyle()
         }
 
@@ -131,15 +190,18 @@ struct MarkdownEditor: NSViewRepresentable {
         }
 
         private func currentActiveRange(_ view: MarkdownTextView) -> NSRange? {
-            guard view.isFocused else { return nil }
+            guard view.isFocused, view.isEditable else { return nil }
             return (view.string as NSString).paragraphRange(for: view.selectedRange())
         }
 
-        func restyle() {
+        func restyle(resizes: Bool = true) {
             // Restyling replaces the attributes of the uncommitted text an input method is composing.
             guard let view, !view.hasMarkedText(), let storage = view.textStorage else { return }
             activeRange = currentActiveRange(view)
-            MarkdownStyler.style(storage, active: activeRange)
+            MarkdownStyler.style(
+                storage, active: activeRange, openSections: openSections,
+                images: parent.attachmentsFolder.map { MarkdownImages(folder: $0, width: width) }, isRoomy: parent.isRoomy
+            )
             if let layout = view.layoutManager {
                 let all = NSRange(location: 0, length: storage.length)
                 layout.invalidateGlyphs(forCharacterRange: all, changeInLength: 0, actualCharacterRange: nil)
@@ -147,6 +209,8 @@ struct MarkdownEditor: NSViewRepresentable {
             }
             view.typingAttributes = MarkdownStyler.baseAttributes
             view.needsDisplay = true
+            // Its height can change without its text changing: a section folds, an image takes its line's place.
+            if resizes { view.enclosingScrollView?.invalidateIntrinsicContentSize() }
         }
 
         // Hides the Markdown characters marked by the styler, and draws a bullet or a box in place
@@ -263,9 +327,18 @@ final class MarkdownTextView: NSTextView {
         super.paste(sender)
     }
 
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if newSize.width > 0 { coordinator?.widthChanged(to: newSize.width - textContainerInset.width * 2) }
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard isFocused, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
             return super.performKeyEquivalent(with: event)
+        }
+        if event.charactersIgnoringModifiers == "\r", let submit = coordinator?.parent.onCommandReturn {
+            submit()
+            return true
         }
         switch event.charactersIgnoringModifiers {
         case "b": wrapSelection(in: "**")
@@ -332,6 +405,14 @@ final class MarkdownTextView: NSTextView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        if let section = sectionHeaders().first(where: { $0.rect.contains(point) }) {
+            coordinator?.toggleSection(section.index)
+            return
+        }
+        if event.clickCount == 1, let image = images().first(where: { $0.rect.contains(point) }) {
+            NSWorkspace.shared.open(image.url)
+            return
+        }
         if let index = codeBlocks.firstIndex(where: { copyButtonRect(for: $0.panel).insetBy(dx: -4, dy: -4).contains(point) }) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(codeBlocks[index].code, forType: .string)
@@ -349,10 +430,14 @@ final class MarkdownTextView: NSTextView {
     override func resetCursorRects() {
         super.resetCursorRects()
         for block in codeBlocks { addCursorRect(copyButtonRect(for: block.panel), cursor: .pointingHand) }
+        for section in sectionHeaders() { addCursorRect(section.rect, cursor: .pointingHand) }
+        for image in images() { addCursorRect(image.rect, cursor: .pointingHand) }
     }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        drawSectionMarks()
+        drawImages()
         // A copy button in each code block's top right corner; a check for a moment after a copy.
         for (index, block) in codeBlocks.enumerated() {
             let symbol = copiedBlock == index ? "checkmark" : "doc.on.doc"
@@ -453,21 +538,29 @@ enum MarkdownStyler {
     private static let bold = regex(#"(\*\*|__)(?=\S)(.+?)(?<=\S)\1"#)
     private static let italic = regex(#"(?<![*_\w])([*_])(?=[^\s*_])(.+?)(?<=[^\s*_])\1(?![*_\w])"#)
     private static let strike = regex(#"~~(?=\S)(.+?)(?<=\S)~~"#)
-    private static let link = regex(#"\[([^\]\n]+)\]\(([^)\s]+)\)"#)
+    private static let link = regex(#"\[([^\]\n]+)\]\((?:<([^>\n]+)>|([^)\s]+))\)"#)
 
-    static func style(_ storage: NSTextStorage, active: NSRange?) {
+    static func style(
+        _ storage: NSTextStorage, active: NSRange?, openSections: Set<Int> = [], images: MarkdownImages? = nil, isRoomy: Bool = false
+    ) {
         let text = storage.string as NSString
+        let sections = MarkdownSection.all(in: text)
         let all = NSRange(location: 0, length: text.length)
         storage.beginEditing()
         storage.setAttributes(baseAttributes, range: all)
         var inFence = false
         var language = ""
         var block = 0
-        text.enumerateSubstrings(in: all, options: [.byParagraphs, .substringNotRequired]) { _, line, _, _ in
+        text.enumerateSubstrings(in: all, options: [.byParagraphs, .substringNotRequired]) { _, line, enclosing, _ in
             let isActive = active.map { NSIntersectionRange($0, line).length > 0 || ($0.length == 0 && $0.location == line.location) } ?? false
             let raw = text.substring(with: line)
             let local = NSRange(location: 0, length: (raw as NSString).length)
             func absolute(_ range: NSRange) -> NSRange { NSRange(location: line.location + range.location, length: range.length) }
+            if !inFence, let section = sections.first(where: { NSLocationInRange(line.location, $0.range) }) {
+                let isOpen = openSections.contains(section.index) || section.holds(active)
+                if section.styleLine(storage, line: line, enclosing: enclosing, isOpen: isOpen, isActive: isActive) { return }
+            }
+            if !inFence, !isActive, let images, images.styleLine(storage, raw: raw, line: line, enclosing: enclosing) { return }
             // ```code``` on one line is inline code, not a fence.
             if !inFence, let match = oneLineFence.firstMatch(in: raw, range: local) {
                 storage.addAttributes([.font: codeFont, .markdownInlineCode: true], range: absolute(match.range(at: 2)))
@@ -507,6 +600,12 @@ enum MarkdownStyler {
                 return
             }
             styleLine(storage, raw: raw, line: line, isActive: isActive)
+            if isRoomy {
+                let style = (line.length > 0 ? storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle : nil)?
+                    .mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+                style.lineSpacing = 4
+                storage.addAttribute(.paragraphStyle, value: style, range: enclosing)
+            }
         }
         storage.endEditing()
     }
@@ -702,7 +801,9 @@ enum MarkdownStyler {
         }
         for match in link.matches(in: raw, range: content) where outsideCode(match.range) {
             let label = match.range(at: 1)
-            let target = (raw as NSString).substring(with: match.range(at: 2))
+            // `[text](<address>)` is how Linear writes them.
+            let address = match.range(at: match.range(at: 2).location == NSNotFound ? 3 : 2)
+            let target = (raw as NSString).substring(with: address)
             if let url = URL(string: target) {
                 storage.addAttribute(.link, value: url, range: absolute(label))
             }

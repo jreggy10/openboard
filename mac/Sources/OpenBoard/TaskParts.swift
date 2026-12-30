@@ -196,6 +196,9 @@ struct TaskMenu: View {
     var body: some View {
         let lanes = model.lanes(forProject: task.projectId)
         let labels = model.labels(forProject: task.projectId)
+        if !(model.isIssuePageOpen && model.selectedTaskID == task.id) {
+            Button("Open") { model.openIssue(task) }
+        }
         Button("Rename") { model.beginRename(task) }
         PinMenuItem(model: model, kind: .task, itemID: task.id, projectID: task.projectId)
         Divider()

@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
+use crate::comments::Comment;
 use crate::error::CoreError;
 use crate::model::{
     AgentSession, Attachment, ItemLink, Lane, LinkKind, Module, OutsideLink, Priority, Project, TaskItem, TaskKind,
@@ -326,6 +327,20 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "comment_task",
+        description: "Leave a comment on a work item: a finding, a question, or what you did. Use it instead of append_notes for progress; notes describe the work itself. get_task shows an item's comments.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "Task id, like WEB-12" },
+                    "body": { "type": "string", "description": "The comment, in Markdown" }
+                },
+                "required": ["id", "body"]
+            })
+        },
+    },
+    Tool {
         name: "list_attachments",
         description: "List a work item's local file attachments, including each file's resolved path and whether it exists on disk.",
         schema: || {
@@ -492,6 +507,7 @@ pub fn call(store: &Arc<ProjectStore>, tool: &str, args: &Value) -> Result<Value
         "restore_task" => restore_task(store, &args),
         "link_task" => link_task(store, &args),
         "unlink_task" => unlink_task(store, &args),
+        "comment_task" => comment_task(store, &args),
         "list_attachments" => list_attachments(store, &args),
         "add_attachment" => add_attachment(store, &args),
         "remove_attachment" => remove_attachment(store, &args),
@@ -1061,6 +1077,7 @@ fn get_task(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
     let attachments = store.attachments(task.id.clone())?;
     value["attachments"] =
         json!(attachments.iter().map(|attachment| format_attachment_json(store, attachment)).collect::<Vec<_>>());
+    value["comments"] = json!(store.comments(task.id.clone())?.iter().map(comment_json).collect::<Vec<_>>());
     if let Some(pid) = &task.parent_id {
         let all = store
             .tasks(context.project.id.clone())?
@@ -1636,6 +1653,21 @@ fn format_attachment_json(store: &ProjectStore, attachment: &Attachment) -> Valu
     })
 }
 
+fn comment_json(comment: &Comment) -> Value {
+    json!({
+        "id": comment.id,
+        "author": comment.author,
+        "body": comment.body,
+        "created_at": comment.created_at,
+        "edited_at": comment.edited_at,
+    })
+}
+
+fn comment_task(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
+    let (_, task) = find_task(store, &args.required("id")?)?;
+    Ok(comment_json(&store.add_comment(task.id, args.required("body")?)?))
+}
+
 fn list_attachments(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
     let (_, task) = find_task(store, &args.required("id")?)?;
     let attachments = store.attachments(task.id)?;
@@ -2170,6 +2202,12 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
             options.insert("id".into(), json!(positional[0]));
             options.insert("link_id".into(), json!(positional[1]));
             "unlink_task"
+        }
+        "comment" => {
+            need(2, "comment <ID> <TEXT>")?;
+            options.insert("id".into(), json!(positional[0]));
+            options.insert("body".into(), json!(positional[1..].join(" ")));
+            "comment_task"
         }
         "attach" => {
             need(2, "attach <ID> <PATH> [--name FILENAME]")?;
@@ -3111,6 +3149,7 @@ mod tests {
                 "restore_task",
                 "link_task",
                 "unlink_task",
+                "comment_task",
                 "list_attachments",
                 "add_attachment",
                 "remove_attachment",
@@ -3354,6 +3393,25 @@ mod tests {
         // Finishing the blocker frees the other one
         call(&store, "update_task", &json!({ "id": "WEB-1", "status": "done" })).unwrap();
         assert_eq!(call(&store, "next_task", &json!({ "project": "WEB" })).unwrap()["title"], "Blocked");
+    }
+
+    #[test]
+    fn agents_comment_and_read_comments() {
+        let store = ProjectStore::open(crate::store::IN_MEMORY.into()).unwrap();
+        let project = store.create_project("Website".into()).unwrap();
+        store.update_project(Project { key: "WEB".into(), ..project }).unwrap();
+        run(&store, "create_task", json!({ "project": "WEB", "title": "First" })).unwrap();
+        assert_eq!(
+            parse_command(&argv("comment|WEB-1|Looks|good")).unwrap(),
+            Command::Tool("comment_task", json!({ "id": "WEB-1", "body": "Looks good" }))
+        );
+        assert!(parse_command(&argv("comment|WEB-1")).is_err());
+        store.set_actor("claude");
+        run(&store, "comment_task", json!({ "id": "WEB-1", "body": "Found **it**." })).unwrap();
+        let shown = run(&store, "get_task", json!({ "id": "WEB-1" })).unwrap();
+        assert_eq!(shown["comments"][0]["author"], "claude");
+        assert_eq!(shown["comments"][0]["body"], "Found **it**.");
+        assert!(run(&store, "comment_task", json!({ "id": "WEB-9", "body": "Hi" })).is_err());
     }
 
     #[test]

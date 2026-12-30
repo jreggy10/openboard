@@ -292,8 +292,20 @@ private struct PageCard: View {
             .padding(inset)
     }
 
-    @ViewBuilder
+    /// An open issue lies over the page it came from, which stays as it was (scrolled, filtered) for Back.
     private var page: some View {
+        let issue = model.isIssuePageOpen ? model.selectedTask : nil
+        return ZStack {
+            destinationPage
+                .opacity(issue == nil ? 1 : 0)
+                .allowsHitTesting(issue == nil)
+                .accessibilityHidden(issue != nil)
+            if let issue { IssuePage(model: model, task: issue) }
+        }
+    }
+
+    @ViewBuilder
+    private var destinationPage: some View {
         switch model.destination {
         case .project:
             if let project = model.selectedProject {

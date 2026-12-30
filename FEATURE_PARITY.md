@@ -22,19 +22,19 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (154 feature rows; a cell's first
+Counts generated mechanically from the tables below (157 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 117 | 17 | 20 | 154 |
-| Windows | 111 | 23 | 20 | 154 |
-| Linux | 39 | 57 | 58 | 154 |
+| macOS | 121 | 18 | 18 | 157 |
+| Windows | 111 | 23 | 23 | 157 |
+| Linux | 39 | 57 | 61 | 157 |
 
 Headline gaps:
 
-- **macOS** has the most ways to look at the work (Home and Overview styles, tiles, All Issues and All Projects), but no
-  onboarding, parent and child work items, formatting toolbar, or shortcuts help. Board display
+- **macOS** has the most ways to look at the work (Home and Overview styles, tiles, All Issues and All Projects), and
+  the only full issue page and comments, but no onboarding, parent picker, formatting toolbar, or shortcuts help. Board display
   options (layout, backlog, density, swimlanes, done window, card fields/style) are one global
   setting; Windows keeps them per project.
 - **Windows** has one fixed Home and one fixed Overview: no styles, filter bar, quick add, or
@@ -115,8 +115,10 @@ Headline gaps:
 |---|---|---|---|
 | Inspector panel with Details/History tabs | ✅ 330pt right-side panel, on the Board tab (Kanban or List), Home, and Overview | ✅ 356px column, resizable from 320px and persisted, Board tab (Kanban or List) | ✅ 360px column beside the page |
 | Inspector panel resize by dragging its edge | ✅ from 300pt until the page has 400pt left, persisted | ✅ from 320px, persisted | ❌ fixed 360px |
-| Expand panel to full edit sheet (⌘O) | ✅ | ✅ Ctrl+O | ❌ no expand sheet anywhere |
-| Double-click a card or List row to open the edit sheet | ❌ (⌘O or the panel's expand button) | ✅ | ❌ no edit sheet |
+| Expand panel to full edit sheet (⌘O) | ✅ ⇧⌘O (⌘O and the panel's button open the issue page) | ✅ Ctrl+O | ❌ no expand sheet anywhere |
+| Work item as a full page | ✅ ⌘O; title, notes without a box, sub-issues, resources, and activity in a column, properties at the right (above the notes when narrow); Back to the list or the item it was reached from | ❌ | ❌ |
+| Comments | ✅ on the issue page, in one timeline with the changes; Markdown, edit, delete, ⌃⌘C | ❌ GUI · ✅ CLI | ❌ GUI · ✅ CLI |
+| Double-click a card or List row to open it | ✅ opens the issue page (on a title in a List it renames) | ✅ | ❌ no edit sheet |
 | Title/notes autosave with dirty indicator | ✅ 2s pause, Return, blur, or ✓ | ✅ 2s pause, ✓ buttons, Return, blur | ◐ Return or focus-leave only (title, notes, due); no ✓, no timer |
 | Status/Type/Priority/Module editing in panel | ✅ status moves task to top of lane | ✅ status moves task to top of lane | ◐ status moves task to end of lane, not the top |
 | Labels editor in panel | ✅ chips + "+" toggle menu | ✅ chips + toggle menu | ✅ checkboxes, saved when popover closes |
@@ -137,7 +139,8 @@ Headline gaps:
 | Block/inline subset (headings, lists, quotes, rules, bold, italic, strike, code, links) | ✅ | ✅ | ◐ h4–h6 render at h3 size; no nested inline marks; `__bold__` renders as italic; rules dimmed, not drawn (`***`/`___` unsupported); list markers and `[ ]` not redrawn |
 | Clickable checklist toggle | ❌ drawn glyphs; complete by editing text | ◐ works in preview surface only | ✅ click the marker in the task panel or new-item editor |
 | Clickable links | ◐ `[text](url)` links in the editor; bare web addresses aren't links | ◐ preview surface only; http/https/mailto only; notes Link uses an inline field (Ctrl+Shift+K) | ✅ Ctrl+click Markdown links and bare web addresses in the editor (HTTP and HTTPS only) |
-| Note images | ◐ pasting an image in the task panel (not the sheet) attaches it and inserts `![…](attachments/…)`; the editor doesn't draw images | ◐ draws local `attachments/` images in the preview, including mid-line and in lists; click opens the file; Image button attaches one (saved items only); no image paste; web and `file://` sources are not loaded | ❌ |
+| Note images | ◐ pasting an image in the task panel (not the sheet) attaches it and inserts `![…](attachments/…)`, also on the issue page and in comments; an image on a line of its own shows as the picture, click opens the file | ◐ draws local `attachments/` images in the preview, including mid-line and in lists; click opens the file; Image button attaches one (saved items only); no image paste; web and `file://` sources are not loaded | ❌ |
+| Folding sections (`+++ Title` … `+++`, as Linear writes them) | ✅ folded until clicked | ❌ | ❌ |
 | Fenced code panel + language label + copy button | ✅ one rounded panel per fence | ◐ panel + copy in preview; no panel/copy in edit mode | ◐ shaded editable blocks, language in opening fence, Copy code at cursor (Ctrl+Shift+C) |
 | Formatting toolbar in the notes editor | ❌ ⌘B and ⌘I only | ✅ bold, italic, heading size, bulleted and numbered lists, link, image | ❌ Ctrl+B and Ctrl+I only |
 | Syntax highlighting in fences | ✅ 14 grammars, 41 fence aliases | ✅ same 14 grammars, 44 fence aliases | ◐ line-based tokens for 14 language groups (41 aliases), no multiline syntax state |
@@ -189,7 +192,7 @@ Headline gaps:
 
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
-| Parent and child work items | ❌ | ✅ Parent picker, inline subtasks and board progress | ❌ |
+| Parent and child work items | ◐ sub-issues with progress on the issue page (add, finish, open, remove) and a link to the parent; no parent picker, no progress on the board | ✅ Parent picker, inline subtasks and board progress | ❌ |
 | Internal links blocks/relates/evidence in GUI | ✅ Add Link sheet (⌘L), Links section, badges, open target, http evidence, remove | ✅ Add Link dialog (Ctrl+L), badges, open target, launch http evidence, remove | ◐ Links dialog (Ctrl+L), add, navigate and remove, evidence copy only |
 | Blocked chip on board (unfinished blocker) | ◐ board cards and a mark on Home; not on List rows | ✅ board cards and list rows | ✅ board cards and list rows |
 | Outside (connector) links shown on a task | ✅ read-only chips; click opens URL (disabled without one), copy ID/URL | ✅ read-only chips; click opens an HTTP(S) URL (copies the ID without one), copy ID/URL | ✅ read-only references, copy ID and open or copy HTTP(S) URLs |
@@ -291,16 +294,16 @@ binary on all three platforms, and the GUIs above simply don't expose them.
   is shown at install time but explicitly unenforced, and `set_project_repository` maps to
   no permission (connectors can never call it).
 - **Store methods present on bridges but unused by GUIs** (non-test call sites):
-  - all three: the cycle, time, and folder-export methods; `import_external`; `subtasks`;
+  - all three: the cycle, time, and folder-export methods; `import_external`;
     `search_tasks` (tasks-only search); `create_project` (GUIs use `create_project_from`; macOS calls
     it only in seed data).
   - macOS: `set_outside_state`, `disconnect_task`, `outside_link`,
     `connector_state`, `set_connector_state`; `connect_task` only in connector checks.
-  - Windows, not wrapped in C# (17 of the 89 FFI methods): `save_project_settings` (atomic),
+  - Windows, not wrapped in C# (21 of the 93 FFI methods): the four comment methods, `save_project_settings` (atomic),
     `update_task` (it uses `update_task_from` and `update_task_preserving_commit`), the six
     outside-link and connector-state methods, the three folder-export methods, `import_external`, and
     the five time methods. Wrapped but unused: cycles, `Subtasks`, `SearchTasks`, `CreateProject`.
-  - Linux: connector state, `create_project`, `update_task_from`, `restore_change`,
+  - Linux: comments, `subtasks`, connector state, `create_project`, `update_task_from`, `restore_change`,
     `save_project_settings`, `save_project_labels`, `suggest_project_key`, `check_project_key`,
     `rename_project`, `set_module_archived`, repository and commit.
 - **FFI gaps:** the dispatch lacks `resolve_commit` (`set_task_commit` resolves on save).

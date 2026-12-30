@@ -232,6 +232,7 @@ pub(crate) fn import(
         links,
         outside_links: Vec::new(),
         attachments: Vec::new(),
+        comments: Vec::new(),
         time_entries: Vec::new(),
     };
     transfer::load(connection, &file, ImportMode::Merge)?;

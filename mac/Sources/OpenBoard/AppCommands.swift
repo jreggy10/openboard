@@ -235,8 +235,17 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("c", modifiers: [.command, .option])
             .disabled(selectedTask?.commitId == nil || model?.taskDraft != nil)
-            Button("Open…") { if let model, let selectedTask { model.openInSheet(selectedTask) } }
+            Button("Open") { if let model, let selectedTask { model.openIssue(selectedTask) } }
                 .keyboardShortcut("o")
+                .disabled(selectedTask == nil || model?.isIssuePageOpen == true)
+            Button("Edit in Window…") { if let model, let selectedTask { model.openInSheet(selectedTask) } }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .disabled(selectedTask == nil)
+            Button("Add Comment") { if let model, let selectedTask { model.openIssue(selectedTask, focus: .comment) } }
+                .keyboardShortcut("c", modifiers: [.command, .control])
+                .disabled(selectedTask == nil)
+            Button("Add Sub-Issue") { if let model, let selectedTask { model.openIssue(selectedTask, focus: .subIssue) } }
+                .keyboardShortcut("n", modifiers: [.command, .option])
                 .disabled(selectedTask == nil)
             Button("Rename") { if let model, let selectedTask { model.beginRename(selectedTask) } }
                 .keyboardShortcut("r", modifiers: [.command, .shift])

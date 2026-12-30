@@ -82,6 +82,7 @@ pub(crate) fn prepare(conn: &Connection) -> Result<(), CoreError> {
         }
         let Some(migrate) = MIGRATIONS.get(applied) else {
             transaction.commit()?;
+            crate::comments::prepare(conn)?;
             return feed::prepare_session(conn);
         };
         migrate(&transaction)?;

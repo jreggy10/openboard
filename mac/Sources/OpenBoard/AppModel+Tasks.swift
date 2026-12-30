@@ -184,7 +184,7 @@ extension AppModel {
     /// Whether the board or list shows the item, with a title to edit in place: not in a folded lane, the
     /// hidden Backlog column, or among Done items older than the board shows.
     private func showsTitleInPlace(_ task: TaskItem) -> Bool {
-        guard destination == .project(task.projectId), projectTab == .workItems,
+        guard !isIssuePageOpen, destination == .project(task.projectId), projectTab == .workItems,
               let lane = lanes.first(where: { $0.id == task.laneId }) else { return false }
         let cutoff = defaults.choice(SettingKey.doneWindow, default: DoneWindow.month).cutoffMillis
         guard visibleTasks(in: lane, doneCutoff: cutoff).contains(where: { $0.id == task.id }) else { return false }
