@@ -32,7 +32,7 @@ private struct PopoverAnchor<Content: View>: NSViewRepresentable {
         coordinator.close = { isPresented = false }
         coordinator.isWanted = isShown
         if isShown {
-            if let hosting = coordinator.popover?.contentViewController as? NSHostingController<AnyView> {
+            if !coordinator.isClosing, let hosting = coordinator.popover?.contentViewController as? NSHostingController<AnyView> {
                 hosting.rootView = root
                 coordinator.fadeBackIn()
             } else {
@@ -60,11 +60,15 @@ private final class PopoverCoordinator: NSObject, NSPopoverDelegate {
     var popover: NSPopover?
     var close: () -> Void = {}
     var isWanted = false
+    /// Told to close. AppKit doesn't always say when it has (`popoverDidClose` never came when a popover
+    /// closed in a busy moment), and one still counted as open kept the next from showing.
+    private(set) var isClosing = false
     private var fades = false
     private var isFadingOut = false
     private weak var anchor: NSView?
 
     func show(_ root: AnyView, from view: NSView, edge: NSRectEdge, fades: Bool, attempts: Int = 20) {
+        if isClosing { letGo() }
         guard popover == nil, isWanted else { return }
         // A row that appears together with its popover joins the window a moment later.
         guard view.window != nil else {
@@ -95,7 +99,10 @@ private final class PopoverCoordinator: NSObject, NSPopoverDelegate {
 
     func dismiss() {
         guard fades, window != nil else {
-            popover?.close()
+            if let popover, !isClosing {
+                expectClose(of: popover)
+                popover.close()
+            }
             return
         }
         guard !isFadingOut else { return }
@@ -136,7 +143,10 @@ private final class PopoverCoordinator: NSObject, NSPopoverDelegate {
 
     /// A click elsewhere (`.transient`) or Esc closes a popover at once, so a fading one says no and fades.
     func popoverShouldClose(_ popover: NSPopover) -> Bool {
-        guard fades else { return true }
+        guard fades else {
+            expectClose(of: popover)
+            return true
+        }
         if let event = NSApp.currentEvent, event.type == .leftMouseDown, let anchor, event.window === anchor.window,
            anchor.bounds.contains(anchor.convert(event.locationInWindow, from: nil)) {
             return false
@@ -147,11 +157,27 @@ private final class PopoverCoordinator: NSObject, NSPopoverDelegate {
     }
 
     func popoverDidClose(_ notification: Notification) {
-        fading?.cancel()
-        popover?.contentViewController = nil
-        popover?.delegate = nil
-        popover = nil
+        letGo()
         close()
+    }
+
+    /// Finishes the close itself when AppKit hasn't said so well after its animation.
+    private func expectClose(of closing: NSPopover) {
+        isClosing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak closing] in
+            guard let self, let closing, self.popover === closing else { return }
+            self.letGo()
+            self.close()
+        }
+    }
+
+    private func letGo() {
+        fading?.cancel()
+        popover?.delegate = nil
+        popover?.close()
+        popover?.contentViewController = nil
+        popover = nil
+        isClosing = false
     }
 }
 

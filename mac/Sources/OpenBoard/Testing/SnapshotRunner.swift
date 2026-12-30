@@ -1126,9 +1126,10 @@ enum SnapshotRunner {
                   isARepeat: false, keyCode: keyCode
               )
         else { return }
-        // With Shift only an event made from the key itself carries the characters AppKit matches.
+        // With Shift or Control only an event made from the key itself carries the characters AppKit matches:
+        // a made-up ⌃⌘C can land on Copy.
         var pressed = event
-        if modifiers.contains(.shift), let real = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true) {
+        if keyCode != 0, !modifiers.isDisjoint(with: [.shift, .control]), let real = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true) {
             real.flags = CGEventFlags(rawValue: UInt64(modifiers.rawValue))
             pressed = NSEvent(cgEvent: real) ?? event
         }
@@ -1765,7 +1766,7 @@ enum SnapshotRunner {
         } else { check("notes on the page", false) }
 
         // A field gets the caret from its command.
-        press("c", [.command, .control])
+        press("c", [.command, .control], keyCode: 8)
         await pause()
         let field = window.firstResponder as? MarkdownTextView
         check("⌃⌘C puts the caret in the comment field", field?.string.isEmpty == true)
@@ -1840,9 +1841,18 @@ enum SnapshotRunner {
             let point = table.convert(NSPoint(x: row.minX + row.width * 0.5, y: row.midY), to: nil)
             model.selectedTaskID = nil
             await pause()
+            // Another app can take the front at any time, and then the list rightly ignores the clicks.
+            var lostFront = 0
+            let watch = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { _ in
+                MainActor.assumeIsolated { lostFront += 1 }
+            }
+            defer { NotificationCenter.default.removeObserver(watch) }
+            guard window.isKeyWindow else { log("ISSUE row not clicked: another app is in front"); continue }
             await click(point, times: 1)
+            guard lostFront == 0 else { log("ISSUE row not clicked: another app came to the front"); continue }
             check("a click selects a row", model.selectedTaskID == task.id && !model.isIssuePageOpen)
             await click(point, times: 2)
+            guard lostFront == 0 else { log("ISSUE row not double-clicked: another app came to the front"); continue }
             check("a double-click opens it", model.selectedTaskID == task.id && model.isIssuePageOpen)
             model.selectedTaskID = nil
         }
