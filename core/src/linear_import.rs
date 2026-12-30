@@ -22,7 +22,8 @@ const NO_PROJECT: &str = "No Project";
 const LABEL_COLORS: [&str; 8] = ["blue", "purple", "green", "orange", "teal", "pink", "yellow", "indigo"];
 
 /// What an import did, or with a dry run, what it would do.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct LinearImportSummary {
     pub dry_run: bool,
     pub issues: u32,
@@ -36,7 +37,8 @@ pub struct LinearImportSummary {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct LinearImportProject {
     pub name: String,
     pub is_new: bool,
