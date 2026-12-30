@@ -69,9 +69,30 @@ icons in black and white.
 add, edit, move, and archive work items, log time, and claim one so two agents never take the same item;
 cards show which agent holds it. The app shows each change within a second. See
 [AGENTS.md](AGENTS.md).
+- **Connectors** link boards to other tools and devices: see the [list](#connectors).
 - **Keyboard first**: use the command bar to find actions and shortcuts.
 
 Try it with test data: File › Import… and pick `samples/sample-data.json`.
+
+## Connectors
+
+A connector is a separate program that links OpenBoard to something else. Add and turn them on in
+Settings › Connectors. A connector runs with your account's rights, so add only ones you trust.
+
+| Connector | What it does |
+| --- | --- |
+| [S3 Sync](samples/connector/s3/README.md) | Syncs your boards between devices through a bucket you own (Cloudflare R2, Backblaze B2, MinIO, AWS S3, or any S3-compatible service), encrypted on your device. |
+| [Inbox File](samples/connector/inbox/README.md) (sample) | Turns each line of a text file into a work item. A small example to start your own from. |
+
+### Community connectors
+
+Made and maintained by their authors, not by OpenBoard.
+
+| Connector | What it does |
+| --- | --- |
+| [Local Network Sync](https://github.com/hpal007/openboard-local-network-sync) by [@hpal007](https://github.com/hpal007) | Syncs your boards directly between your own devices over the local network or Tailscale, encrypted, with no server. For macOS; untested on Linux. |
+
+To write one, read [CONNECTORS.md](CONNECTORS.md). To list yours here, open a pull request.
 
 ## macOS
 

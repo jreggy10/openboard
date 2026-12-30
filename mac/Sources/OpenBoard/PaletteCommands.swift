@@ -36,7 +36,7 @@ struct PaletteCommand: Identifiable {
                            keywords: "archive restore reorder") { $0.isManagingProjects = true },
             PaletteCommand(
                 id: "sidebar", title: model.isSidebarVisible ? String(localized: "Hide Sidebar") : String(localized: "Show Sidebar"),
-                symbol: "sidebar.left", shortcut: "⌘S", keywords: "toggle"
+                symbol: "sidebar.leading", shortcut: "⌘S", keywords: "toggle"
             ) { $0.toggleSidebar() },
             PaletteCommand(
                 id: "frame", title: model.showsPageFrame ? String(localized: "Hide Page Frame") : String(localized: "Show Page Frame"),
@@ -104,14 +104,14 @@ struct PaletteCommand: Identifiable {
             for lane in foldable {
                 let isFolded = model.isFolded(lane)
                 commands.append(PaletteCommand(id: "fold-\(lane.id)", title: isFolded ? String(localized: "Unfold \(lane.name)") : String(localized: "Fold \(lane.name)"),
-                                               symbol: isFolded ? "chevron.right" : "chevron.down",
+                                               symbol: isFolded ? "chevron.forward" : "chevron.down",
                                                shortcut: lane.status == .backlog ? "⌥⌘B" : nil,
                                                keywords: "lane column board collapse hide show") {
                     $0.setFolded(!isFolded, lanes: [lane])
                 })
             }
             if foldable.contains(where: model.isFolded) {
-                commands.append(PaletteCommand(id: "unfold-all", title: String(localized: "Unfold All Lanes"), symbol: "chevron.right.2",
+                commands.append(PaletteCommand(id: "unfold-all", title: String(localized: "Unfold All Lanes"), symbol: "chevron.forward.2",
                                                shortcut: "⌥⇧⌘B", keywords: "lanes columns board expand show") {
                     $0.setFolded(false, lanes: foldable)
                 })

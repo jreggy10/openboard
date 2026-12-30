@@ -13,6 +13,7 @@ struct ContentView: View {
     @AppStorage(SettingKey.pageCornerRadius) private var cornerRadius = PageFrame.defaultCornerRadius
     @AppStorage(SettingKey.pageFrameInFullScreen) private var inFullScreen: FullScreenFrame = .keep
     @AppStorage(SettingKey.sidebarAutoHides) private var autoHides = true
+    @Environment(\.openSettings) private var openSettings
     @ViewState private var isPeeking = false
     /// The peeking sidebar is settling into place after Show Sidebar; the one beside the page takes over
     /// once it's there.
@@ -101,10 +102,15 @@ struct ContentView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .overlay {
             if model.isSearching {
-                SearchPalette(model: model)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                Color.black.opacity(0.18)
+                    .ignoresSafeArea()
+                    .onTapGesture { model.isSearching = false }
+                    .transition(.opacity)
             }
         }
+        .background(SearchPanelHost(isOpen: model.isSearching, defaults: model.defaults, close: { model.isSearching = false }) {
+            SearchPalette(model: model, panel: $0, openSettings: { openSettings() })
+        })
         .animation(.snappy(duration: 0.18), value: model.isSearching)
         // Only this window: another one of the app in full screen leaves the main window as it is.
         .background(FullScreenWatcher { model.isFullScreen = $0 })
@@ -364,7 +370,8 @@ private struct ResizeHandle: View {
                 .onChanged { value in
                     let start = startWidth ?? width.clamped(to: widths)
                     startWidth = start
-                    let delta = edge == .trailing ? value.translation.width : -value.translation.width
+                    let delta = (edge == .trailing ? value.translation.width : -value.translation.width)
+                        * NSUserInterfaceLayoutDirection.forward
                     width = (start + delta).clamped(to: widths)
                 }
                 .onEnded { _ in startWidth = nil }
@@ -381,7 +388,7 @@ struct SidebarToggle: View {
         Button {
             model.toggleSidebar()
         } label: {
-            Image(systemName: "sidebar.left")
+            Image(systemName: "sidebar.leading")
         }
         .glassButton(circle: true)
         .controlSize(.small)

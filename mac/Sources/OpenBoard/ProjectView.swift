@@ -99,7 +99,7 @@ private struct ProjectHeader: View {
 
     private var tabName: some View {
         HStack(spacing: 14) {
-            Image(systemName: "chevron.right")
+            Image(systemName: "chevron.forward")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)
             Label(model.projectTab.title, systemImage: model.projectTab.symbol)
@@ -426,7 +426,7 @@ private struct FilterControls: View {
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .accessibilityLabel("\(title) filter")
-                .help("Filter by \(title.lowercased())")
+                .help("Filter by \(title.insideSentence)")
         } else {
             menu
         }

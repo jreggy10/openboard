@@ -57,7 +57,7 @@ struct TileLookEditor: View {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                             ForEach(TileColors.sets, id: \.name) { set in colorSet(set.name, set.colors) }
                         }
-                        ColorBars(title: String(localized: "Color of \(kind.title.lowercased())s"), color: Binding(get: { stored.colors[kind] }, set: { stored.colors[kind] = $0 }))
+                        ColorBars(title: String(localized: "Color of \(kind.title.insideSentence)s"), color: Binding(get: { stored.colors[kind] }, set: { stored.colors[kind] = $0 }))
                     }
                 case .single:
                     VStack(alignment: .leading, spacing: 12) {
@@ -99,8 +99,8 @@ struct TileLookEditor: View {
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .help("Change how \(item.title.lowercased())s look")
-        .accessibilityLabel("Change how \(item.title.lowercased())s look")
+        .help("Change how \(item.title.insideSentence)s look")
+        .accessibilityLabel("Change how \(item.title.insideSentence)s look")
         .accessibilityAddTraits(kind == item ? .isSelected : [])
     }
 
@@ -108,7 +108,7 @@ struct TileLookEditor: View {
     /// chosen ones carry their place in the order.
     private var pictureGrid: some View {
         let chosen = stored.pictures[kind], takesTurns = stored.pictures.takesTurns(kind)
-        let name = kind.title.lowercased()
+        let name = kind.title.insideSentence
         return VStack(alignment: .leading, spacing: 10) {
             choice(String(localized: "\(kind.title)s show"), Binding(get: { takesTurns ? PictureCount.turns : .one },
                                                  set: { stored.pictures.setTakesTurns($0 == .turns, for: kind) }),
@@ -197,6 +197,7 @@ struct TileLookEditor: View {
 
 /// Any color with two bars: the hue, then its shade from pale to deep.
 private struct ColorBars: View {
+    @Environment(\.layoutDirection) private var direction
     let title: String
     @Binding var color: HSB
 
@@ -236,7 +237,7 @@ private struct ColorBars: View {
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { change(((($0.location.x - size / 2) / room)).clamped(to: 0...1)) })
+            .gesture(DragGesture(minimumDistance: 0).onChanged { change(((direction.fromLeading($0.location.x, width: geometry.size.width) - size / 2) / room).clamped(to: 0...1)) })
         }
         .frame(height: 22)
         .accessibilityElement()

@@ -113,10 +113,11 @@ struct BoardView: View {
         return state
     }
 
+    /// `step` is to the right; the offset counts from the first lane, on the right in a right-to-left language.
     private func scrollHorizontally(by step: CGFloat) -> Bool {
         guard let scrollGeometry = scrollMetrics.geometry else { return false }
         let limit = max(scrollGeometry.contentSize.width - scrollGeometry.containerSize.width, 0)
-        let x = min(max(scrollGeometry.contentOffset.x + step, 0), limit)
+        let x = min(max(scrollGeometry.contentOffset.x + step * NSUserInterfaceLayoutDirection.forward, 0), limit)
         guard x != scrollGeometry.contentOffset.x else { return false }
         scrollPosition.scrollTo(x: x)
         return true
@@ -236,7 +237,7 @@ private struct LaneColumn: View, @MainActor Equatable {
                 spaced(newTaskButton)
             }
             if hiddenDoneCount > 0 {
-                Text("\(hiddenDoneCount) older hidden · \(doneWindow.title.lowercased()) shown")
+                Text("\(hiddenDoneCount) older hidden · \(doneWindow.title.insideSentence) shown")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -579,7 +580,7 @@ private struct FoldedLane: View {
         } label: {
             VStack(spacing: isCompact ? 2 : 10) {
                 if !isCompact {
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.forward")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .frame(height: 20)
@@ -644,9 +645,9 @@ struct LaneMenu: View {
                 Text("progress, Home, and completion dates.")
             }
             Divider()
-            Button("Move Left") { model.move(lane, by: -1) }
+            Button("Move Left") { model.move(lane, by: -Int(NSUserInterfaceLayoutDirection.forward)) }
                 .disabled(!model.canMove(lane, by: -1))
-            Button("Move Right") { model.move(lane, by: 1) }
+            Button("Move Right") { model.move(lane, by: Int(NSUserInterfaceLayoutDirection.forward)) }
                 .disabled(!model.canMove(lane, by: 1))
             Divider()
             Button("Delete Lane…", role: .destructive) { model.lanePendingDeletion = lane }
@@ -911,7 +912,7 @@ private struct SwimlaneSection: View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: toggleCollapse) {
                 HStack(spacing: 8) {
-                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                    Image(systemName: isCollapsed ? "chevron.forward" : "chevron.down")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 12)

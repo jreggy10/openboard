@@ -12,7 +12,7 @@ use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 use openboard_core::{ImportMode, NewProject, Project, TaskItem, TaskStatus, ThemeMode};
 
-use crate::l10n::{self, LANGUAGES, Lang, lang, plural, tr};
+use crate::l10n::{self, LANGUAGES, plural, tr};
 use crate::ui::{self, Glyph, Item, Rgb};
 use crate::{A, View, pickers};
 
@@ -59,12 +59,23 @@ fn modal(app: &A, title: &str, width: i32) -> (gtk::Window, gtk::Box) {
 fn field(title: &str, value: &impl IsA<gtk::Widget>) -> gtk::Box {
     let row = ui::hbox(10);
     let label = ui::lbl(title, "dim");
-    label.set_width_chars(match lang() {
-        Lang::English => 10,
-        Lang::Portuguese => 15,
-        Lang::Ukrainian => 17,
-        Lang::Vietnamese => 11,
-    });
+    // As wide as the longest title, so the values line up.
+    label.set_width_chars(ui::widest(&[
+        tr!("Accent"),
+        tr!("App icon"),
+        tr!("Appearance"),
+        tr!("Data"),
+        tr!("Due date"),
+        tr!("Key"),
+        tr!("Language"),
+        tr!("Look"),
+        tr!("Module"),
+        tr!("Name"),
+        tr!("Open"),
+        tr!("Priority"),
+        tr!("Status"),
+        tr!("Type"),
+    ]));
     row.append(&label);
     value.set_hexpand(true);
     row.append(value);
@@ -374,7 +385,7 @@ pub fn project_items(app: &A, project: &Project) -> Vec<Item> {
         let s = app.st.borrow();
         (s.projects.iter().position(|p| p.id == project.id).unwrap_or(0), s.projects.len())
     };
-    for (title, to) in [(tr!("Move left"), at.wrapping_sub(1)), (tr!("Move right"), at + 1)] {
+    for (title, to) in l10n::left_and_right(at) {
         if to < count {
             let (a, pid) = (app.clone(), project.id.clone());
             items.push(ui::item(title, move || {
@@ -518,6 +529,7 @@ pub fn settings(app: &A) {
     language.connect_selected_notify(move |language| {
         let code = (language.selected() as usize).checked_sub(1).map_or("", |at| LANGUAGES[at].1);
         l10n::choose(code);
+        l10n::mirror();
         a.st.borrow_mut().language = code.into();
         a.save_settings();
         // The panel keeps its widgets while it shows the same item, so it is told to start over.
@@ -883,17 +895,17 @@ pub fn palette(app: &A) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::l10n::tests::{in_portuguese, in_vietnamese};
+    use crate::l10n::{Lang, tests::shown_in};
 
     #[test]
     fn commands_match_the_shown_title() {
         let titles = |query: &str| commands(query).into_iter().map(|(title, _, _)| title).collect::<Vec<_>>();
         assert_eq!(titles("go to"), ["Go to Home"]);
         assert_eq!(titles("").len(), 11);
-        in_portuguese(|| {
+        shown_in(Lang::Portuguese, || {
             assert_eq!(titles("INÍCIO"), ["Ir para o Início"]);
             assert!(titles("go to").is_empty());
         });
-        in_vietnamese(|| assert_eq!(titles("TRANG CHỦ"), ["Về Trang chủ"]));
+        shown_in(Lang::Vietnamese, || assert_eq!(titles("TRANG CHỦ"), ["Về Trang chủ"]));
     }
 }

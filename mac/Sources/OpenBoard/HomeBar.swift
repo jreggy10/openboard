@@ -13,6 +13,8 @@ struct HomeFilter: Equatable {
     /// Filters besides the project.
     var count: Int { kinds.count + [onlyImportant, onlyWithAgents, onlyBlocked].count(where: \.self) }
     var isActive: Bool { projectID != nil || count > 0 }
+    /// A new item's priority: high, the milder of the two, where only urgent and high ones show.
+    var newPriority: Priority { onlyImportant ? .high : .noPriority }
 
     func matches(_ task: TaskItem, blocked: Set<String>) -> Bool {
         (projectID == nil || task.projectId == projectID)
@@ -322,6 +324,8 @@ extension AppModel {
         var draft = TaskDraft(projectID: projectID, laneID: lane.id)
         draft.title = title
         draft.dueDate = due
+        draft.kind = .passing(homeFilter.kinds)
+        draft.priority = homeFilter.newPriority
         return create(draft)
     }
 

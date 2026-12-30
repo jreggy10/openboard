@@ -42,10 +42,28 @@ struct AppLanguage {
         }
     }
 
+    /// Lays the app out from the right in a right-to-left language. macOS does that only when the whole system
+    /// is in one, not for a language chosen for the app alone. Before AppKit starts, and for this run only.
+    static func mirrorIfNeeded(_ defaults: UserDefaults = .standard) {
+        let code = Bundle.main.preferredLocalizations.first ?? "en"
+        let isMirrored = Locale.Language(identifier: code).characterDirection == .rightToLeft
+        var domain = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        domain["AppleTextDirection"] = isMirrored
+        domain["NSForceRightToLeftWritingDirection"] = isMirrored
+        defaults.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
+    }
+
     /// The language in its own words, so it can be found from any other: "Tiếng Việt".
     static func name(of code: String) -> String {
         let locale = Locale(identifier: code)
         let name = locale.localizedString(forIdentifier: code) ?? code
         return name.prefix(1).uppercased(with: locale) + name.dropFirst()
+    }
+}
+
+extension String {
+    /// A title as it reads inside a sentence: "Bug" gives "bug", but German writes nouns with a capital.
+    var insideSentence: String {
+        Bundle.main.preferredLocalizations.first == "de" ? self : lowercased()
     }
 }

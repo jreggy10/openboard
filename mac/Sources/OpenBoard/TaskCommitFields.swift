@@ -63,7 +63,7 @@ struct TaskCommitFields: View {
                         placeholder: String(localized: "Add commit…"), text: text,
                         font: .systemFont(ofSize: NSFont.systemFontSize),
                         displayText: CommitIDPresentation.short(commitID ?? ""),
-                        isEditable: isEditing, alignment: .right,
+                        isEditable: isEditing, alignment: NSUserInterfaceLayoutDirection.forward > 0 ? .right : .left,
                         onActivate: {
                             if let commitID, commitDate != nil { CommitIDPresentation.copy(commitID) }
                             else { isEditing = true }

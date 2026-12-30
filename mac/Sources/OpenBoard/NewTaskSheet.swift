@@ -68,7 +68,7 @@ struct NewTaskSheet: View {
                 } else if let project = model.project(withID: draft.projectID) {
                     ProjectTile(icon: project.icon, size: 18)
                     Text(project.name).foregroundStyle(.secondary)
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.forward")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.tertiary)
                 }
@@ -116,7 +116,7 @@ struct NewTaskSheet: View {
                         ))
                     }
                 }
-                PropertyMenu(symbol: "calendar", title: draft.dueDate.map(Day.label(for:)) ?? "Due date") {
+                PropertyMenu(symbol: "calendar", title: draft.dueDate.map(Day.label(for:)) ?? String(localized: "Due date")) {
                     Button("Today") { draft.dueDate = Day.today }
                     Button("Tomorrow") { draft.dueDate = Day.string(daysFromToday: 1) }
                     Button("In a week") { draft.dueDate = Day.string(daysFromToday: 7) }

@@ -22,14 +22,14 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (157 feature rows; a cell's first
+Counts generated mechanically from the tables below (158 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 121 | 18 | 18 | 157 |
-| Windows | 111 | 23 | 23 | 157 |
-| Linux | 39 | 57 | 61 | 157 |
+| macOS | 122 | 18 | 18 | 158 |
+| Windows | 112 | 22 | 24 | 158 |
+| Linux | 39 | 57 | 62 | 158 |
 
 Headline gaps:
 
@@ -126,7 +126,7 @@ Headline gaps:
 | Created/Completed timestamps in panel | ◐ Completed and Committed rows; Created only in History | ✅ Created, Updated, Completed | ◐ Created only |
 | New/Edit work-item sheet | ✅ 820pt; due date presets only (no calendar) | ◐ 820–900pt; due date presets only; no commit field | ◐ 520px create-only dialog (no edit mode); no labels or commit fields; free-text due; create-then-update in two steps, always at the lane end |
 | Ask before discarding unsaved edits in the sheet | ❌ Cancel and Esc discard at once | ✅ Save / Discard / Cancel on Cancel, Esc, or an outside click | ❌ Cancel and Esc close the create dialog at once |
-| New tasks take the board's module and label filters | ✅ sheet and inline field | ✅ sheet and inline field | ❌ a task added under a filter can drop out of view |
+| New tasks take the board's filters (module, label, type, priority) | ✅ sheet and inline field; Home's quick add takes its type and priority filters | ✅ sheet and inline field | ❌ a task added under a filter can drop out of view |
 | "Create more" (keep entering tasks) | ✅ | ✅ | ❌ |
 | Copy task ID | ✅ panel, menus (⌥⌘C for full commit hash) | ✅ panel and card menu | ✅ click the ID in the panel or use the card and row context menus |
 | Delete task with optional confirmation | ✅ setting "Ask before deleting" | ✅ same setting | ◐ always confirms; no setting |
@@ -138,7 +138,7 @@ Headline gaps:
 | Live Preview: caret line raw, other lines formatted | ✅ all lines formatted when unfocused | ◐ while editing, other lines hide their marks but draw no bullet or checkbox; fully formatted once focus leaves; optional live preview below the editor | ✅ marks hidden off the caret line |
 | Block/inline subset (headings, lists, quotes, rules, bold, italic, strike, code, links) | ✅ | ✅ | ◐ h4–h6 render at h3 size; no nested inline marks; `__bold__` renders as italic; rules dimmed, not drawn (`***`/`___` unsupported); list markers and `[ ]` not redrawn |
 | Clickable checklist toggle | ❌ drawn glyphs; complete by editing text | ◐ works in preview surface only | ✅ click the marker in the task panel or new-item editor |
-| Clickable links | ◐ `[text](url)` links in the editor; bare web addresses aren't links | ◐ preview surface only; http/https/mailto only; notes Link uses an inline field (Ctrl+Shift+K) | ✅ Ctrl+click Markdown links and bare web addresses in the editor (HTTP and HTTPS only) |
+| Clickable links | ◐ `[text](url)` links in the editor, http/https/mailto only; bare web addresses aren't links | ◐ preview surface only; http/https/mailto only; notes Link uses an inline field (Ctrl+Shift+K) | ✅ Ctrl+click Markdown links and bare web addresses in the editor (HTTP and HTTPS only) |
 | Note images | ◐ pasting an image in the task panel (not the sheet) attaches it and inserts `![…](attachments/…)`, also on the issue page and in comments; an image on a line of its own shows as the picture, click opens the file | ◐ draws local `attachments/` images in the preview, including mid-line and in lists; click opens the file; Image button attaches one (saved items only); no image paste; web and `file://` sources are not loaded | ❌ |
 | Folding sections (`+++ Title` … `+++`, as Linear writes them) | ✅ folded until clicked | ❌ | ❌ |
 | Fenced code panel + language label + copy button | ✅ one rounded panel per fence | ◐ panel + copy in preview; no panel/copy in edit mode | ◐ shaded editable blocks, language in opening fence, Copy code at cursor (Ctrl+Shift+C) |
@@ -156,7 +156,7 @@ Headline gaps:
 | Home page styles | ✅ Day (grouped by time or project), Week, Focus (one item, with Not Now), Cards; chosen on the page, in Settings, the View menu, ⌘K, or ⌃⌘1–4 | ❌ one fixed page, like Cards | ❌ one fixed page, like Cards |
 | Home filter bar (one project; type, urgent and high, with an agent, blocked) | ✅ on Day, Week, and Focus, with open and late counts per project | ❌ | ❌ |
 | Add work items on Home | ✅ quick-add line in Day, "+" on each day in Week, "+" in the bar | ❌ only the app-wide New Work Item | ❌ only the sidebar's New work item and Ctrl+N |
-| Overview page: totals, progress, due soon, completed, modules, labels | ✅ the Cards style: stat tiles (incl. Overdue), progress, due-soon and completed cards, clickable label/module cards, Edit Project… | ◐ open, in-progress, overdue and done tiles; labels card has no per-label progress | ◐ display-only: progress + lane counts, nothing clickable |
+| Overview page: totals, progress, due soon, completed, modules, labels | ✅ the Cards style: stat tiles (incl. Overdue), progress, due-soon and completed cards, clickable label/module cards, Edit Project… | ✅ the Cards style: stat tiles (incl. Overdue), progress, due-soon and completed cards, clickable label/module cards, Edit Project… | ◐ display-only: progress + lane counts, nothing clickable |
 | Overview page styles | ✅ Tiles (one for every item), Map (modules by status), Story (a timeline), Cards; chosen on the page, in Settings, the View menu, ⌘K, or ⌥⌘1–4 | ❌ one fixed page, like Cards | ❌ one fixed page: progress and lane counts |
 | Look of Home and Overview (tile pictures, shapes and colors; rounded or edge to edge) | ✅ Customize popover on Tiles; shape on the style button and in Settings | ❌ | ❌ |
 | Finish an item on Home and Overview, with Undo | ✅ circle on the row, Undo bar for a moment (not in the Cards styles) | ❌ row menu only, no Undo | ❌ open the item first |
@@ -183,6 +183,7 @@ Headline gaps:
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
 | Cross-project search: projects, tasks, modules | ✅ core-ranked; 40 tasks, ≤8 projects, ≤8 modules | ✅ core-ranked; 40 tasks, ≤8 projects, ≤8 modules | ◐ core `search`; 12 tasks, ≤8 projects, ≤8 modules; list doesn't scroll |
+| Move the search panel | ✅ drag it by its search row or footer; snaps to the window's center, remembered between launches; results reach below a short window | ❌ fixed, centered on the window | ❌ a dialog placed by the desktop, opens anew each time |
 | Settings reachable from palette | ✅ opens pane, scrolls, highlights row | ✅ opens pane and highlights the card | ❌ settings are not searchable |
 | Palette command breadth | ✅ 34 command builders (navigation, project, tab, Home and Overview style, layout, lane folding, swimlanes, task actions, connectors), expanded per project/lane; no import/export | ◐ 26 command builders; no Add Link, Attach File, Swimlanes, or Show Connectors commands; no import/export | ◐ 11 hardcoded commands (work item links, new item/project, home, Kanban, List, sidebar, settings, configure connectors, export, import), matched by title substring, no keywords |
 | Labels as search results | ❌ (label names are match fields, not results) | ✅ opens the label's board; the project's name or key narrows it | ❌ |
@@ -195,7 +196,7 @@ Headline gaps:
 | Parent and child work items | ◐ sub-issues with progress on the issue page (add, finish, open, remove) and a link to the parent; no parent picker, no progress on the board | ✅ Parent picker, inline subtasks and board progress | ❌ |
 | Internal links blocks/relates/evidence in GUI | ✅ Add Link sheet (⌘L), Links section, badges, open target, http evidence, remove | ✅ Add Link dialog (Ctrl+L), badges, open target, launch http evidence, remove | ◐ Links dialog (Ctrl+L), add, navigate and remove, evidence copy only |
 | Blocked chip on board (unfinished blocker) | ◐ board cards and a mark on Home; not on List rows | ✅ board cards and list rows | ✅ board cards and list rows |
-| Outside (connector) links shown on a task | ✅ read-only chips; click opens URL (disabled without one), copy ID/URL | ✅ read-only chips; click opens an HTTP(S) URL (copies the ID without one), copy ID/URL | ✅ read-only references, copy ID and open or copy HTTP(S) URLs |
+| Outside (connector) links shown on a task | ✅ read-only chips; click opens an HTTP(S) URL (disabled without one), copy ID/URL | ✅ read-only chips; click opens an HTTP(S) URL (copies the ID without one), copy ID/URL | ✅ read-only references, copy ID and open or copy HTTP(S) URLs |
 | Outside links create/disconnect in GUI | ❌ CLI/connector only | ❌ CLI only | ❌ CLI only |
 | File attachments on work items | ✅ GlassGroup section, drag & drop, NSOpenPanel multi-select, QuickLook thumbnails, Open, Show in Finder, Remove, missing-file state, ⇧⌘A | ✅ Picker, drag & drop, thumbnails, open, reveal in Explorer, remove, and missing-file state in TaskPanel | ✅ FileDialog multi-select, DropTarget, gdk_pixbuf thumbnails, gio open, FileManager1 reveal (w/ parent-dir fallback), confirm-gated remove, missing-file state |
 | Commit ID set/view/unlink in GUI | ✅ field with resolve, unlink, copy full hash; Show/Hide Commit Date ⌥⌘D | ✅ link, change, unlink, and copy full hash in the task panel | ❌ GUI; values preserved untouched through edits / CLI |
@@ -221,7 +222,7 @@ Headline gaps:
 | Per-project theme editor (≤3 colors, Auto/Light/Dark, intensity, grain) | ✅ Arc-style dot field, live preview, saves on close | ✅ same editor; swatch pages unlabelled | ✅ same editor incl. live preview |
 | Theme tint scope (window+sidebar / sidebar only / off) | ✅ | ✅ | ❌ no setting; theme always tints window, sidebar, and page |
 | App icon picker, 10 styles × light/dark look | ✅ live Dock icon; Finder icon updates at next build | ✅ live window icon and matching Start Menu and taskbar shortcuts | ◐ name-only dropdown, no thumbnails; writes hicolor PNG |
-| Interface languages and right-to-left layout | ◐ English, Brazilian Portuguese, Ukrainian, and Vietnamese, following the system or Settings › General, from the next time the app opens; no right-to-left layout; the core's error messages and connector text stay as they come | ◐ English, Arabic, Brazilian Portuguese, Simplified Chinese, Spanish, Ukrainian, and Vietnamese, following Windows or Settings › General, switched live, with right-to-left layout; the welcome page, connectors, subtasks, and some newer texts stay English | ◐ English, Brazilian Portuguese, Ukrainian, and Vietnamese, following the system or Settings, switched at once; no right-to-left layout; the core's error messages and emoji search words stay English |
+| Interface languages and right-to-left layout | ◐ English, Arabic, Brazilian Portuguese, French, German, Japanese, Korean, Simplified Chinese, Spanish, Ukrainian, and Vietnamese, following the system or Settings › General, from the next time the app opens, with right-to-left layout; the core's error messages and connector text stay as they come | ◐ English, Arabic, Brazilian Portuguese, French, German, Japanese, Korean, Simplified Chinese, Spanish, Ukrainian, and Vietnamese, following Windows or Settings › General, switched live, with right-to-left layout; the welcome page, connectors, subtasks, and some newer texts stay English | ◐ English, Arabic, Brazilian Portuguese, French, German, Japanese, Korean, Simplified Chinese, Spanish, Ukrainian, and Vietnamese, following the system or Settings, switched at once, with right-to-left layout; the core's error messages and emoji search words stay English |
 | Open at launch (Home or last project) | ✅ | ✅ | ◐ last project restored; no setting |
 | Settings storage | ✅ UserDefaults | ✅ `settings.json` beside the store | ✅ key=value file in XDG config |
 

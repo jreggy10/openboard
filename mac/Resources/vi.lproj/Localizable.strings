@@ -253,6 +253,7 @@
 "Edit Theme…" = "Sửa chủ đề…";
 "Edits to this work item show here." = "Các thay đổi của hạng mục này hiện ở đây.";
 "Edit…" = "Sửa…";
+"due %@" = "đến hạn %@";
 "eight" = "tám";
 "Empty" = "Trống";
 "Every %@" = "Mỗi %@";

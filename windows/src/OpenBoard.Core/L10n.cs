@@ -32,10 +32,14 @@ public static class L10n
         new AppLanguageOption(SystemTag, "", false),
         new AppLanguageOption("en", "English", false),
         new AppLanguageOption("ar", "العربية", true),
+        new AppLanguageOption("de", "Deutsch", false),
         new AppLanguageOption("es", "Español", false),
+        new AppLanguageOption("fr", "Français", false),
         new AppLanguageOption("pt-BR", "Português (Brasil)", false),
         new AppLanguageOption("vi", "Tiếng Việt", false),
         new AppLanguageOption("uk", "Українська", false),
+        new AppLanguageOption("ko", "한국어", false),
+        new AppLanguageOption("ja", "日本語", false),
         new AppLanguageOption("zh-Hans", "简体中文", false),
     }.Where(option => option.Tag is SystemTag or "en" ||
         Manager.GetResourceSet(CultureInfo.GetCultureInfo(option.Tag), true, false) is not null).ToArray();
@@ -98,6 +102,10 @@ public static class L10n
         if (lower == "pt" || lower.StartsWith("pt-", StringComparison.Ordinal)) return "pt-BR";
         if (lower == "vi" || lower.StartsWith("vi-", StringComparison.Ordinal)) return "vi";
         if (lower == "uk" || lower.StartsWith("uk-", StringComparison.Ordinal)) return "uk";
+        if (lower == "de" || lower.StartsWith("de-", StringComparison.Ordinal)) return "de";
+        if (lower == "fr" || lower.StartsWith("fr-", StringComparison.Ordinal)) return "fr";
+        if (lower == "ja" || lower.StartsWith("ja-", StringComparison.Ordinal)) return "ja";
+        if (lower == "ko" || lower.StartsWith("ko-", StringComparison.Ordinal)) return "ko";
         return "en";
     }
 
@@ -204,7 +212,7 @@ public static class L10n
         return string.Format(activeCulture, template, all);
     }
 
-    /// CLDR cardinal plural rules for supported languages (Arabic 6-form, Ukrainian 3-form, Chinese other only, the rest 2-form).
+    /// CLDR cardinal plural rules for supported languages (Arabic 6-form, Ukrainian 3-form, Japanese, Korean and Chinese other only, French singular for 0 too, the rest 2-form).
     public static PluralCategory SelectPluralCategory(string twoLetterIso, long count)
     {
         var n = Math.Abs(count);
@@ -228,9 +236,14 @@ public static class L10n
                 _ => PluralCategory.Many,
             };
         }
-        if (twoLetterIso == "zh") return PluralCategory.Other;
+        if (twoLetterIso == "fr") return n <= 1 ? PluralCategory.One : PluralCategory.Other;
+        if (twoLetterIso is "ja" or "ko" or "zh") return PluralCategory.Other;
         return n == 1 ? PluralCategory.One : PluralCategory.Other;
     }
+
+    /// A title as it reads inside a sentence: lowercase, except that German writes nouns with a capital.
+    public static string InsideSentence(string title) =>
+        activeCulture.TwoLetterISOLanguageName == "de" ? title : title.ToLower(activeCulture);
 
     /// Isolates LTR-only technical strings (task IDs, git hashes, paths, commands, URLs) inside RTL contexts.
     public static string Ltr(string? text)

@@ -9,7 +9,7 @@ use gtk::{gdk, glib};
 use gtk4 as gtk;
 use openboard_core::{AgentSession, Lane, PinKind, Priority, Project, SwimlaneMove, TaskItem, TaskStatus};
 
-use crate::l10n::{plural, tr};
+use crate::l10n::{self, plural, tr};
 use crate::ui::{self, Glyph, Item, Rgb};
 use crate::{A, Filter, State, View, dialogs};
 
@@ -311,7 +311,7 @@ fn lane_items(app: &A, s: &State, lane: &Lane) -> Vec<Item> {
             }
         }
         let at = s.lanes.iter().position(|l| l.id == lane.id).unwrap_or(0);
-        for (title, to) in [(tr!("Move left"), at.wrapping_sub(1)), (tr!("Move right"), at + 1)] {
+        for (title, to) in l10n::left_and_right(at) {
             if (1..s.lanes.len()).contains(&to) {
                 let (a, id) = (app.clone(), lane.id.clone());
                 items.push(ui::item(title, move || {

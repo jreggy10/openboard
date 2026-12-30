@@ -103,7 +103,8 @@ struct OverviewMapPage: View {
     }
 
     private func short(_ report: ProjectReport) -> String {
-        "\(report.count(.done)) of \(report.tasks.count) done" + (report.late.isEmpty ? "" : ", \(report.late.count) late")
+        let done = String(localized: "\(report.count(.done)) of \(report.tasks.count) done")
+        return report.late.isEmpty ? done : done + ", " + String(localized: "\(report.late.count) late")
     }
 
     private func row(_ row: MapRow, report: ProjectReport, tones: TileTones) -> some View {

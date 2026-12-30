@@ -22,7 +22,12 @@ final class LocalizationTests: XCTestCase {
                 for (key, entry) in counted {
                     XCTAssertNil(all[key], "\(folder.lastPathComponent) has “\(key)” twice")
                     let forms = try XCTUnwrap(entry["count"] as? [String: String])
-                    all[key] = try ["one", "few", "many", "other"].map { try XCTUnwrap(forms[$0], key) }
+                    let needed = switch folder.lastPathComponent {
+                    case "ar.lproj": ["zero", "one", "two", "few", "many", "other"]
+                    case "fr.lproj": ["one", "other"]
+                    default: ["one", "few", "many", "other"]
+                    }
+                    all[key] = try needed.map { try XCTUnwrap(forms[$0], key) }
                 }
             }
             return (folder.deletingPathExtension().lastPathComponent, all)
@@ -61,6 +66,17 @@ final class LocalizationTests: XCTestCase {
             String(format: bundle.localizedString(forKey: "%lld items", value: nil, table: nil), locale: Locale(identifier: "uk"), count)
         }
         XCTAssertEqual(shown, ["1 елемент", "21 елемент", "3 елементи", "24 елементи", "5 елементів", "12 елементів", "100 елементів"])
+    }
+
+    func testArabicCountsHaveSixForms() throws {
+        let folder = Self.mac.appending(path: "Resources/ar.lproj")
+        let bundle = try XCTUnwrap(Bundle(url: folder))
+        let shown = [0, 1, 2, 3, 103, 11, 99, 100].map { count in
+            String(format: bundle.localizedString(forKey: "%lld items", value: nil, table: nil), locale: Locale(identifier: "ar"), count)
+        }
+        XCTAssertEqual(Set(shown.map { $0.filter(\.isLetter) }).count, 5)
+        XCTAssertEqual(shown[3].filter(\.isLetter), shown[4].filter(\.isLetter))
+        XCTAssertEqual(shown[5].filter(\.isLetter), shown[6].filter(\.isLetter))
     }
 
     @MainActor func testTheLanguageSettingKeepsAChoiceAndReturnsToTheSystem() throws {

@@ -87,6 +87,7 @@ private struct GlyphGrid<Cell: View>: View {
     let selected: String
     let pick: (String) -> Void
     @ViewBuilder let cell: (String) -> Cell
+    @Environment(\.layoutDirection) private var direction
     @ViewState private var hovered: Int?
 
     private static var size: CGFloat { 30 }
@@ -127,7 +128,7 @@ private struct GlyphGrid<Cell: View>: View {
             switch phase {
             case .active(let point):
                 let stride = Self.size + Self.spacing
-                let column = Int(point.x / stride), row = Int(point.y / stride)
+                let column = Int(direction.fromLeading(point.x, width: Self.width) / stride), row = Int(point.y / stride)
                 let index = row * Self.columns + column
                 let next = (0..<Self.columns).contains(column) && items.indices.contains(index) ? index : nil
                 if next != hovered { hovered = next }

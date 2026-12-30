@@ -190,8 +190,11 @@ final class TrafficLights {
         for (index, kind) in Self.kinds.enumerated() {
             guard let button = window.standardWindowButton(kind) else { continue }
             let size = button.frame.size
+            // From the right in a right-to-left language, where macOS has them.
+            let x = firstX + Self.spacing * Double(index)
+            let isMirrored = window.windowTitlebarLayoutDirection == .rightToLeft
             let origin = CGPoint(
-                x: firstX + Self.spacing * Double(index) - size.width / 2,
+                x: (isMirrored ? bar.bounds.width - x : x) - size.width / 2,
                 y: bar.isFlipped ? Self.center.y - size.height / 2 : bar.bounds.height - Self.center.y - size.height / 2
             )
             if button.frame.origin != origin { button.setFrameOrigin(origin) }

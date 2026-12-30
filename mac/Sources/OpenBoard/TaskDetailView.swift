@@ -377,7 +377,7 @@ struct TaskDetailView: View {
             if let project = model.project(of: task) {
                 ProjectTile(icon: project.icon, size: 16)
                 Text(project.name)
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.forward")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
@@ -562,6 +562,7 @@ private struct ChangeRow: View {
                     value(change.oldValue, isOld: true)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Image(systemName: "arrow.turn.down.right")
+                            .flipsForRightToLeftLayoutDirection(true)
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                         value(change.newValue, isOld: false)
@@ -676,13 +677,7 @@ struct LinkRow: View {
     }
 
     private var webURL: URL? {
-        guard link.kind == .evidence,
-              let ref = link.targetRef?.trimmingCharacters(in: .whitespacesAndNewlines),
-              let url = URL(string: ref),
-              let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https"
-        else { return nil }
-        return url
+        link.kind == .evidence ? link.targetRef.flatMap(WebLink.url) : nil
     }
 
     var body: some View {
@@ -834,7 +829,7 @@ struct PropertyRow<Control: View>: View {
 }
 
 /// Where a connector tied this work item to an outside one: a chip per link, the same for every
-/// connector, opening the outside item when it has an address.
+/// connector, opening the outside item when it has a web address.
 struct OutsideLinkChips: View {
     let links: [OutsideLink]
 
@@ -844,19 +839,20 @@ struct OutsideLinkChips: View {
                 .font(.subheadline.weight(.semibold))
             FlowLayout(spacing: 6) {
                 ForEach(links, id: \.id) { link in
+                    let webURL = WebLink.url(link.url)
                     Button {
-                        if let url = URL(string: link.url), !link.url.isEmpty { NSWorkspace.shared.open(url) }
+                        if let webURL { NSWorkspace.shared.open(webURL) }
                     } label: {
                         Label {
                             Text(verbatim: "\(link.connector) \(link.outsideId)")
                                 .lineLimit(1)
                         } icon: {
-                            Image(systemName: link.url.isEmpty ? "link" : "arrow.up.right.square")
+                            Image(systemName: webURL == nil ? "link" : "arrow.up.forward.square")
                         }
                     }
                     .glassButton()
                     .controlSize(.small)
-                    .disabled(link.url.isEmpty)
+                    .disabled(webURL == nil)
                     .help(link.url.isEmpty ? String(localized: "Tied by \(link.connector)") : link.url)
                     .contextMenu {
                         Button("Copy \(link.outsideId)") {

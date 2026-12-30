@@ -320,15 +320,78 @@ const UKRAINIAN_MONTHS: [(&str, &str); 12] = [
     ("грудня", "груд."),
 ];
 const UKRAINIAN_WEEKDAYS: [&str; 7] = ["понеділок", "вівторок", "середа", "четвер", "п’ятниця", "субота", "неділя"];
+const ARABIC_MONTHS: [&str; 12] =
+    ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const ARABIC_WEEKDAYS: [&str; 7] = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"];
+const SPANISH_MONTHS: [&str; 12] = [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+];
+const SPANISH_WEEKDAYS: [&str; 7] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+const CHINESE_WEEKDAYS: [&str; 7] = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"];
+const GERMAN_MONTHS: [(&str, &str); 12] = [
+    ("Januar", "Jan."),
+    ("Februar", "Feb."),
+    ("März", "März"),
+    ("April", "Apr."),
+    ("Mai", "Mai"),
+    ("Juni", "Juni"),
+    ("Juli", "Juli"),
+    ("August", "Aug."),
+    ("September", "Sept."),
+    ("Oktober", "Okt."),
+    ("November", "Nov."),
+    ("Dezember", "Dez."),
+];
+const GERMAN_WEEKDAYS: [&str; 7] = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+const FRENCH_MONTHS: [(&str, &str); 12] = [
+    ("janvier", "janv."),
+    ("février", "févr."),
+    ("mars", "mars"),
+    ("avril", "avr."),
+    ("mai", "mai"),
+    ("juin", "juin"),
+    ("juillet", "juil."),
+    ("août", "août"),
+    ("septembre", "sept."),
+    ("octobre", "oct."),
+    ("novembre", "nov."),
+    ("décembre", "déc."),
+];
+const FRENCH_WEEKDAYS: [&str; 7] = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+const JAPANESE_WEEKDAYS: [&str; 7] = ["月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日", "日曜日"];
+const KOREAN_WEEKDAYS: [&str; 7] = ["월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일"];
 const VIETNAMESE_WEEKDAYS: [&str; 7] = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"];
+
+/// The first of a month is "1er".
+fn french_day(day: &glib::DateTime) -> String {
+    format!("{}{}", day.day_of_month(), if day.day_of_month() == 1 { "er" } else { "" })
+}
 
 /// "Nov 27", "27 de nov.", "27 лист.", or "27 thg 11".
 fn short_day(day: &glib::DateTime) -> String {
     match lang() {
         Lang::English => format!("{} {}", &ENGLISH_MONTHS[day.month() as usize - 1][..3], day.day_of_month()),
+        Lang::Arabic => format!("{} {}", day.day_of_month(), ARABIC_MONTHS[day.month() as usize - 1]),
+        Lang::Chinese => format!("{}月{}日", day.month(), day.day_of_month()),
+        Lang::French => format!("{} {}", french_day(day), FRENCH_MONTHS[day.month() as usize - 1].1),
+        Lang::German => format!("{}. {}", day.day_of_month(), GERMAN_MONTHS[day.month() as usize - 1].1),
+        Lang::Japanese => format!("{}月{}日", day.month(), day.day_of_month()),
+        Lang::Korean => format!("{}월 {}일", day.month(), day.day_of_month()),
         Lang::Portuguese => {
             format!("{} de {}.", day.day_of_month(), &PORTUGUESE_MONTHS[day.month() as usize - 1][..3])
         }
+        Lang::Spanish => format!("{} {}", day.day_of_month(), &SPANISH_MONTHS[day.month() as usize - 1][..3]),
         Lang::Ukrainian => format!("{} {}", day.day_of_month(), UKRAINIAN_MONTHS[day.month() as usize - 1].1),
         Lang::Vietnamese => format!("{} thg {}", day.day_of_month(), day.month()),
     }
@@ -343,9 +406,28 @@ pub fn long_day(day: &glib::DateTime) -> String {
             let month = ENGLISH_MONTHS[day.month() as usize - 1];
             format!("{}, {month} {}, {}", ENGLISH_WEEKDAYS[weekday], day.day_of_month(), day.year())
         }
+        Lang::Arabic => {
+            let month = ARABIC_MONTHS[day.month() as usize - 1];
+            format!("{}، {} {month} {}", ARABIC_WEEKDAYS[weekday], day.day_of_month(), day.year())
+        }
+        Lang::Chinese => format!("{}年{} {}", day.year(), short_day(day), CHINESE_WEEKDAYS[weekday]),
+        Lang::French => {
+            let month = FRENCH_MONTHS[day.month() as usize - 1].0;
+            format!("{} {} {month} {}", FRENCH_WEEKDAYS[weekday], french_day(day), day.year())
+        }
+        Lang::German => {
+            let month = GERMAN_MONTHS[day.month() as usize - 1].0;
+            format!("{}, {}. {month} {}", GERMAN_WEEKDAYS[weekday], day.day_of_month(), day.year())
+        }
+        Lang::Japanese => format!("{}年{} {}", day.year(), short_day(day), JAPANESE_WEEKDAYS[weekday]),
+        Lang::Korean => format!("{}년 {} {}", day.year(), short_day(day), KOREAN_WEEKDAYS[weekday]),
         Lang::Portuguese => {
             let month = PORTUGUESE_MONTHS[day.month() as usize - 1];
             format!("{}, {} de {month} de {}", PORTUGUESE_WEEKDAYS[weekday], day.day_of_month(), day.year())
+        }
+        Lang::Spanish => {
+            let month = SPANISH_MONTHS[day.month() as usize - 1];
+            format!("{}, {} de {month} de {}", SPANISH_WEEKDAYS[weekday], day.day_of_month(), day.year())
         }
         Lang::Ukrainian => {
             let month = UKRAINIAN_MONTHS[day.month() as usize - 1].0;
@@ -375,9 +457,16 @@ pub fn stamp(millis: i64) -> String {
     let Ok(at) = glib::DateTime::from_unix_local(millis / 1000) else { return String::new() };
     match lang() {
         Lang::English => format!("{}, {} at {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute()),
+        Lang::Arabic => format!("{} {}، {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute()),
+        Lang::Chinese => format!("{}年{} {:02}:{:02}", at.year(), short_day(&at), at.hour(), at.minute()),
+        Lang::French => format!("{} {} à {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute()),
+        Lang::German => format!("{} {} um {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute()),
+        Lang::Japanese => format!("{}年{} {:02}:{:02}", at.year(), short_day(&at), at.hour(), at.minute()),
+        Lang::Korean => format!("{}년 {} {:02}:{:02}", at.year(), short_day(&at), at.hour(), at.minute()),
         Lang::Portuguese => {
             format!("{} de {} às {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute())
         }
+        Lang::Spanish => format!("{} {}, {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute()),
         Lang::Ukrainian => format!("{} {} р. о {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute()),
         Lang::Vietnamese => format!("{} năm {} lúc {:02}:{:02}", short_day(&at), at.year(), at.hour(), at.minute()),
     }
@@ -647,6 +736,16 @@ pub enum Glyph {
     Bullet,
 }
 
+/// The width in characters of the widest of `texts`, as labels count it: a Chinese character is two wide.
+pub fn widest(texts: &[&str]) -> i32 {
+    let width = |text: &&str| {
+        text.chars()
+            .map(|letter| if letter >= '\u{1100}' && !('\u{2000}'..'\u{2E80}').contains(&letter) { 2 } else { 1 })
+            .sum()
+    };
+    texts.iter().map(width).max().unwrap_or(0)
+}
+
 pub fn icon(name: &'static str) -> gtk::DrawingArea {
     glyph(Glyph::Icon(name), 16)
 }
@@ -663,6 +762,13 @@ pub fn glyph(g: Glyph, size: i32) -> gtk::DrawingArea {
         cr.set_line_cap(cairo::LineCap::Round);
         cr.set_line_join(cairo::LineJoin::Round);
         cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, fg.alpha() as f64);
+        // Arrows along the reading direction turn around with it.
+        if matches!(g, Glyph::Icon("chevron" | "back" | "external" | "list"))
+            && area.direction() == gtk::TextDirection::Rtl
+        {
+            cr.translate(16.0, 0.0);
+            cr.scale(-1.0, 1.0);
+        }
         draw(&g, cr, fg.red() > 0.5);
     });
     area
@@ -1176,7 +1282,7 @@ fn draw_icon(name: &str, cr: &cairo::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::l10n::tests::{in_portuguese, in_ukrainian, in_vietnamese};
+    use crate::l10n::tests::shown_in;
 
     #[test]
     fn colors_parse_mix_and_print() {
@@ -1273,7 +1379,7 @@ mod tests {
     #[test]
     fn ukrainian_dates_use_their_own_words_and_order() {
         let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
-        in_ukrainian(|| {
+        shown_in(Lang::Ukrainian, || {
             assert_eq!(due_text("2020-05-01"), "1 трав.");
             assert_eq!(long_day(&at), "понеділок, 28 грудня 2026 р.");
             assert_eq!(stamp(at.to_unix() * 1000), "28 груд. 2026 р. о 14:05");
@@ -1281,9 +1387,79 @@ mod tests {
     }
 
     #[test]
+    fn arabic_dates_use_their_own_words_and_order() {
+        let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
+        shown_in(Lang::Arabic, || {
+            assert_eq!(due_text("2020-05-01"), "1 مايو");
+            assert_eq!(long_day(&at), "الاثنين، 28 ديسمبر 2026");
+            assert_eq!(stamp(at.to_unix() * 1000), "28 ديسمبر 2026، 14:05");
+        });
+    }
+
+    #[test]
+    fn spanish_dates_use_their_own_words_and_order() {
+        let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
+        shown_in(Lang::Spanish, || {
+            assert_eq!(due_text("2020-05-01"), "1 may");
+            assert_eq!(long_day(&at), "lunes, 28 de diciembre de 2026");
+            assert_eq!(stamp(at.to_unix() * 1000), "28 dic 2026, 14:05");
+        });
+    }
+
+    #[test]
+    fn chinese_dates_use_their_own_words_and_order() {
+        let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
+        shown_in(Lang::Chinese, || {
+            assert_eq!(due_text("2020-05-01"), "5月1日");
+            assert_eq!(long_day(&at), "2026年12月28日 星期一");
+            assert_eq!(stamp(at.to_unix() * 1000), "2026年12月28日 14:05");
+        });
+    }
+
+    #[test]
+    fn german_dates_use_their_own_words_and_order() {
+        let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
+        shown_in(Lang::German, || {
+            assert_eq!(due_text("2020-05-01"), "1. Mai");
+            assert_eq!(long_day(&at), "Montag, 28. Dezember 2026");
+            assert_eq!(stamp(at.to_unix() * 1000), "28. Dez. 2026 um 14:05");
+        });
+    }
+
+    #[test]
+    fn french_dates_use_their_own_words_and_order() {
+        let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
+        shown_in(Lang::French, || {
+            assert_eq!(due_text("2020-05-01"), "1er mai");
+            assert_eq!(long_day(&at), "lundi 28 décembre 2026");
+            assert_eq!(stamp(at.to_unix() * 1000), "28 déc. 2026 à 14:05");
+        });
+    }
+
+    #[test]
+    fn japanese_dates_use_their_own_words_and_order() {
+        let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
+        shown_in(Lang::Japanese, || {
+            assert_eq!(due_text("2020-05-01"), "5月1日");
+            assert_eq!(long_day(&at), "2026年12月28日 月曜日");
+            assert_eq!(stamp(at.to_unix() * 1000), "2026年12月28日 14:05");
+        });
+    }
+
+    #[test]
+    fn korean_dates_use_their_own_words_and_order() {
+        let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
+        shown_in(Lang::Korean, || {
+            assert_eq!(due_text("2020-05-01"), "5월 1일");
+            assert_eq!(long_day(&at), "2026년 12월 28일 월요일");
+            assert_eq!(stamp(at.to_unix() * 1000), "2026년 12월 28일 14:05");
+        });
+    }
+
+    #[test]
     fn portuguese_dates_use_their_own_words_and_order() {
         let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
-        in_portuguese(|| {
+        shown_in(Lang::Portuguese, || {
             assert_eq!(due_text("2020-12-28"), "28 de dez.");
             assert_eq!(due_text("2020-03-01"), "1 de mar.");
             assert_eq!(due_text(&today()), "Hoje");
@@ -1297,7 +1473,7 @@ mod tests {
     #[test]
     fn vietnamese_dates_use_their_own_words_and_order() {
         let at = glib::DateTime::from_local(2026, 12, 28, 14, 5, 0.0).unwrap();
-        in_vietnamese(|| {
+        shown_in(Lang::Vietnamese, || {
             assert_eq!(due_text("2020-12-28"), "28 thg 12");
             assert_eq!(due_text("2020-03-01"), "1 thg 3");
             assert_eq!(due_text(&today()), "Hôm nay");

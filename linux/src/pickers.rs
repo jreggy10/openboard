@@ -11,7 +11,7 @@ use gtk4 as gtk;
 use openboard_core::{Project, ThemeMode};
 
 use crate::icons;
-use crate::l10n::tr;
+use crate::l10n::{self, tr};
 use crate::ui::{self, Glyph, Hsb, Rgb};
 
 /// A popover beside `anchor`. Its parent is the window's content, not the anchor: the page under it
@@ -19,7 +19,11 @@ use crate::ui::{self, Glyph, Hsb, Rgb};
 fn popover(anchor: &impl IsA<gtk::Widget>, side: gtk::PositionType, child: &impl IsA<gtk::Widget>) -> gtk::Popover {
     let pop = gtk::Popover::new();
     pop.set_child(Some(child));
-    pop.set_position(side);
+    // GTK mirrors the layout, but not the side a popover opens on.
+    pop.set_position(match side {
+        gtk::PositionType::Right if l10n::is_right_to_left() => gtk::PositionType::Left,
+        side => side,
+    });
     let content = anchor.root().and_downcast::<gtk::Window>().and_then(|window| window.child());
     if let Some(content) = content
         && let Some(bounds) = anchor.compute_bounds(&content)

@@ -74,8 +74,10 @@ fn format_size(bytes: i64) -> String {
         if mb < 10.0 { format!("{mb:.1} MB") } else { format!("{mb:.0} MB") }
     };
     match lang() {
-        Lang::English => text,
-        Lang::Portuguese | Lang::Ukrainian | Lang::Vietnamese => text.replace('.', ","),
+        Lang::French | Lang::German | Lang::Portuguese | Lang::Spanish | Lang::Ukrainian | Lang::Vietnamese => {
+            text.replace('.', ",")
+        }
+        _ => text,
     }
 }
 
@@ -950,7 +952,7 @@ pub fn build(app: &A) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::l10n::tests::{in_portuguese, in_vietnamese};
+    use crate::l10n::tests::shown_in;
 
     #[test]
     fn due_actions_clear_set_today_or_take_the_calendar_day() {
@@ -968,7 +970,7 @@ mod tests {
         for (field, value) in [("agent", "claude · Working"), ("links", "blocks WEB-2"), ("links", "evidence a b")] {
             assert_eq!(history_value(field, value), value);
         }
-        in_portuguese(|| {
+        shown_in(Lang::Portuguese, || {
             let portuguese =
                 ["Criado", "Excluído", "Número", "Data de entrega", "ID do commit", "Vínculo externo", "Estimate", ""];
             assert_eq!(fields.map(history_field), portuguese);
@@ -987,7 +989,7 @@ mod tests {
             assert_eq!(history_value("title", "High"), "High");
             assert_eq!(history_value("priority", "Someday"), "Someday");
         });
-        in_vietnamese(|| {
+        shown_in(Lang::Vietnamese, || {
             let vietnamese = ["Đã tạo", "Đã xóa", "Số", "Hạn chót", "ID commit", "Liên kết bên ngoài", "Estimate", ""];
             assert_eq!(fields.map(history_field), vietnamese);
             assert_eq!(history_value("priority", "High"), "Cao");
@@ -1018,6 +1020,6 @@ mod tests {
         assert_eq!(format_size(10 * 1024), "10 KB");
         assert_eq!(format_size(1024 * 1024), "1.0 MB");
         assert_eq!(format_size(100 * 1024 * 1024), "100 MB");
-        assert_eq!(in_portuguese(|| [1536, 10 * 1024].map(format_size)), ["1,5 KB", "10 KB"]);
+        assert_eq!(shown_in(Lang::Portuguese, || [1536, 10 * 1024].map(format_size)), ["1,5 KB", "10 KB"]);
     }
 }

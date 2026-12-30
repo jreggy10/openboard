@@ -235,7 +235,7 @@ private struct ConnectorRow: View {
             .labelsHidden()
             .toggleStyle(.switch)
             .controlSize(.small)
-            .help(connector.enabled ? "Turn \(connector.name) off" : "Turn \(connector.name) on (\(connector.modeTitle.lowercased()))")
+            .help(connector.enabled ? "Turn \(connector.name) off" : "Turn \(connector.name) on (\(connector.modeTitle.insideSentence))")
         }
         .settingAnchor(id: SettingEntry.connectorID(connector.id, ""))
     }
@@ -271,7 +271,7 @@ private struct ConnectorRow: View {
                 Button("Show in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: connector.folder)])
                 }
-                if !connector.homepage.isEmpty, let url = URL(string: connector.homepage) {
+                if let url = WebLink.url(connector.homepage) {
                     Button("Open Homepage") { NSWorkspace.shared.open(url) }
                 }
                 Divider()

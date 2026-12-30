@@ -17,7 +17,7 @@ extension SettingsTab {
         switch self {
         case .general: "gearshape"
         case .appearance: "paintpalette"
-        case .sidebar: "sidebar.left"
+        case .sidebar: "sidebar.leading"
         case .board: "rectangle.split.3x1"
         case .data: "externaldrive"
         case .connectors: "puzzlepiece.extension"

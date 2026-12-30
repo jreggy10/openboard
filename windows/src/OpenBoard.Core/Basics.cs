@@ -35,13 +35,19 @@ public static class Day
         var culture = L10n.FormatCulture;
         var dayFirst = L10n.DayComesFirst(culture);
         var withYear = !includeYearIfDifferent || date.Year != Now().Year;
-        if (culture.TwoLetterISOLanguageName == "zh") return date.ToString(withYear ? "yyyy年M月d日" : "M月d日", culture);
-        var pattern = (dayFirst, withYear) switch
+        var pattern = (culture.TwoLetterISOLanguageName, dayFirst, withYear) switch
         {
-            (true, false) => "d MMM",
-            (true, true) => "d MMM yyyy",
-            (false, false) => "MMM d",
-            (false, true) => "MMM d, yyyy",
+            // These languages write a date in one order, whatever the region's is.
+            ("de", _, false) => "d. MMM",
+            ("de", _, true) => "d. MMM yyyy",
+            ("ko", _, false) => "M월 d일",
+            ("ko", _, true) => "yyyy년 M월 d일",
+            ("ja" or "zh", _, false) => "M月d日",
+            ("ja" or "zh", _, true) => "yyyy年M月d日",
+            (_, true, false) => "d MMM",
+            (_, true, true) => "d MMM yyyy",
+            (_, false, false) => "MMM d",
+            (_, false, true) => "MMM d, yyyy",
         };
         return date.ToString(pattern, culture);
     }

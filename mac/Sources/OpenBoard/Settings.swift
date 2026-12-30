@@ -50,6 +50,8 @@ enum SettingKey {
     static let sidebarShowsPlanning = "sidebarShowsPlanning"
     static let sidebarWidth = "sidebarWidth"
     static let taskPanelWidth = "taskPanelWidth"
+    /// How far the ⌘K panel was dragged from the window's center.
+    static let searchPanelOffset = "searchPanelOffset"
     static let foldedSidebarSections = "foldedSidebarSections"
     static let sidebarAutoHides = "sidebarAutoHides"
     static let cardStyle = "cardStyle"

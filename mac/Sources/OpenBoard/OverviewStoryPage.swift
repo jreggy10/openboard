@@ -170,7 +170,7 @@ private struct StoryStep: View {
     }
 
     private func item(_ task: TaskItem, isToday: Bool, isDone: Bool) -> some View {
-        let notes = [HomeAgenda.agentNote(task), step.moment == .late ? HomeAgenda.dueNote(task).map { "due \($0.replacingOccurrences(of: "since ", with: ""))" } : nil,
+        let notes = [HomeAgenda.agentNote(task), step.moment == .late ? HomeAgenda.dueNote(task) : nil,
                      model.module(of: task)?.name].compactMap(\.self).joined(separator: ", ")
         return HStack(spacing: 11) {
             if isDone {

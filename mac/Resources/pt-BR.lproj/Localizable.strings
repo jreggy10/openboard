@@ -744,6 +744,7 @@
 "agents are working on %@" = "agentes estão trabalhando em %@";
 "all done" = "tudo concluído";
 "done" = "concluídos";
+"due %@" = "prazo: %@";
 "eight" = "oito";
 "empty" = "vazio";
 "five" = "cinco";

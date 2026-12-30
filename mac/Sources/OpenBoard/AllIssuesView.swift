@@ -253,7 +253,7 @@ struct AllIssuesView: View {
             if folded.contains(group.id) { folded.remove(group.id) } else { folded.insert(group.id) }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.forward")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(.tertiary)
                     .rotationEffect(.degrees(folded.contains(group.id) ? 0 : 90))

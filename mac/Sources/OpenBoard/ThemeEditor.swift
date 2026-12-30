@@ -218,6 +218,8 @@ private struct ColorField: View {
                     .onEnded { _ in dragging = nil }
             )
         }
+        // A hue has one place on the field in every language.
+        .environment(\.layoutDirection, .leftToRight)
         .frame(height: height)
     }
 
@@ -296,7 +298,7 @@ private struct SwatchRow: View {
                 Button {
                     page = max(0, page - 1)
                 } label: {
-                    Image(systemName: "chevron.left").frame(width: 16, height: 28)
+                    Image(systemName: "chevron.backward").frame(width: 16, height: 28)
                 }
                 .disabled(page == 0)
                 .help("Previous colors")
@@ -337,7 +339,7 @@ private struct SwatchRow: View {
                 Button {
                     page = min(Self.presets.count - 1, page + 1)
                 } label: {
-                    Image(systemName: "chevron.right").frame(width: 16, height: 28)
+                    Image(systemName: "chevron.forward").frame(width: 16, height: 28)
                 }
                 .disabled(page == Self.presets.count - 1)
                 .help("More colors")
@@ -371,9 +373,10 @@ private struct WindowAppearance: NSViewRepresentable {
     }
 }
 
-/// A slider drawn as a wave: the part left of the thumb is bright, the rest faint.
+/// A slider drawn as a wave: the part before the thumb is bright, the rest faint.
 private struct WaveSlider: View {
     @Binding var value: Double
+    @Environment(\.layoutDirection) private var direction
 
     private let thumb = CGSize(width: 22, height: 50)
 
@@ -399,7 +402,8 @@ private struct WaveSlider: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0).onChanged { drag in
-                    value = Double(((drag.location.x - thumb.width / 2) / max(1, travel)).clamped(to: 0...1))
+                    let x = direction.fromLeading(drag.location.x, width: width)
+                    value = Double(((x - thumb.width / 2) / max(1, travel)).clamped(to: 0...1))
                 }
             )
         }
@@ -459,6 +463,7 @@ private struct GrainDial: View {
                 .rotationEffect(.degrees(angle))
         }
         .frame(width: size, height: size)
+        .environment(\.layoutDirection, .leftToRight)
         .contentShape(Circle())
         .gesture(
             DragGesture(minimumDistance: 0).onChanged { drag in

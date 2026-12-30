@@ -779,6 +779,7 @@ fn main() -> glib::ExitCode {
     // Every window, dialogs too, carries the app id, so the desktop file and window rules match.
     glib::set_prgname(Some("io.github.igorsyrbu.OpenBoard"));
     let application = gtk::Application::builder().application_id("io.github.igorsyrbu.OpenBoard").build();
+    application.connect_startup(|_| l10n::mirror());
     application.connect_activate(|application| match application.active_window() {
         Some(window) => window.present(),
         None => build(application),

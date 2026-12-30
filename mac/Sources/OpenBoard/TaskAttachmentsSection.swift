@@ -163,7 +163,7 @@ struct AttachmentRow: View {
                 Button {
                     model.openAttachment(attachment)
                 } label: {
-                    Image(systemName: "arrow.up.right")
+                    Image(systemName: "arrow.up.forward")
                         .font(.system(size: 10, weight: .semibold))
                 }
                 .glassButton(circle: true)

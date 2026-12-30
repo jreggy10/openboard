@@ -130,6 +130,7 @@ private struct TileQuilt: View {
     let highlighted: TileFilter?
     @ViewState private var hovered: Int?
     @ViewState private var labelWidth: CGFloat = 0
+    @Environment(\.layoutDirection) private var direction
 
     private static let margin: CGFloat = 12
 
@@ -172,11 +173,14 @@ private struct TileQuilt: View {
             if let hovered, tasks.indices.contains(hovered) {
                 let rect = grid.rect(hovered)
                 TileLabel(model: model, task: tasks[hovered])
+                    .environment(\.layoutDirection, direction)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { labelWidth = $0 }
                     .offset(x: min(max(0, rect.midX - labelWidth / 2), max(0, width - labelWidth)), y: rect.maxY + 12)
                     .allowsHitTesting(false)
             }
         }
+        // The canvas draws from the left in every language, so the label does too.
+        .environment(\.layoutDirection, .leftToRight)
         .zIndex(1)
         .accessibilityChildren {
             // A control for each of hundreds of tiles makes the page slow to open; the board lists them as well.
@@ -196,7 +200,8 @@ private struct TileLabel: View {
 
     var body: some View {
         let isLate = TileFilter.late.matches(task)
-        let more = [model.module(of: task)?.name, HomeAgenda.agentNote(task), task.status == .done ? "done" : HomeAgenda.dueNote(task).map { isLate ? "late \($0)" : "due \($0)" }]
+        let more = [model.module(of: task)?.name, HomeAgenda.agentNote(task), task.status == .done ? String(localized: "done")
+            : HomeAgenda.dueNote(task).map { isLate ? String(localized: "late \($0)") : String(localized: "due \($0)") }]
             .compactMap(\.self).joined(separator: ", ")
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 7) {
@@ -270,7 +275,7 @@ private struct TileLegend: View {
     }
 
     private func counted(_ kind: TaskKind, _ count: Int) -> String {
-        if count == 1 { return "1 \(kind.title.lowercased())" }
+        if count == 1 { return "1 \(kind.title.insideSentence)" }
         return switch kind {
         case .task: String(localized: "\(count) tasks")
         case .feature: String(localized: "\(count) features")
